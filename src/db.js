@@ -34,7 +34,8 @@ async function connect() {
         ["suggestion_votes", { suggestion_id: 1, user_id: 1 }, { unique: true }],
         ["session_attendees", { session_id: 1, user_id: 1 }, { unique: true }],
         ["giveaway_entries", { giveaway_id: 1, user_id: 1 }, { unique: true }],
-        ["giveaways", { status: 1, ends_at: 1 }, {}],\n        ["staff_activity", { guild_id: 1, staff_id: 1, created_at: -1 }, {}]
+        ["giveaways", { status: 1, ends_at: 1 }, {}],
+        ["staff_activity", { guild_id: 1, staff_id: 1, created_at: -1 }, {}]
       ];
 
       for (const [collectionName, keys, options] of indexes) {
