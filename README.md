@@ -1,6 +1,6 @@
 # Nexly — ERLC Discord Bot
 
-Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.js v14 and SQLite. It is inspired by modern ERLC community bots; it does not copy Melonly's code, branding or private systems.
+Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.js v14 and MongoDB. It is inspired by modern ERLC community bots; it does not copy Melonly's code, branding or private systems.
 
 ## Features
 - ERLC integration: server status, player list, queue, server information and server command execution.
@@ -13,7 +13,7 @@ Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.
 - Session hosting: reusable hosting panel, session posts with host/start time/details, attendee sign-ups and host/staff close controls.
 - Giveaways: create timed giveaways with configurable winner counts, one entry per member, automatic expiry and winner announcements.
 - Utilities: help, ping, bot info and custom embeds.
-- SQLite persistence for warnings, settings, tickets, suggestions, votes and applications.
+- MongoDB persistence for warnings, settings, tickets, suggestions, votes and applications.
 
 ## Setup
 1. Create a Discord application and bot in the Discord Developer Portal.
@@ -25,7 +25,7 @@ Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.
 Set DISCORD_GUILD_ID for quick test-server command registration. Remove it for global registration.
 
 ## Environment
-DISCORD_TOKEN and DISCORD_CLIENT_ID are required. Configure DISCORD_GUILD_ID, ERLC_API_KEY, LOG_CHANNEL_ID, TICKET_CATEGORY_ID, STAFF_ROLE_ID, VERIFIED_ROLE_ID, WELCOME_CHANNEL_ID and DATABASE_PATH as needed. Guild-specific welcome, auto-role and log channels can be set using the setup commands.
+DISCORD_TOKEN and DISCORD_CLIENT_ID are required. Configure DISCORD_GUILD_ID, ERLC_API_KEY, LOG_CHANNEL_ID, TICKET_CATEGORY_ID, STAFF_ROLE_ID, VERIFIED_ROLE_ID, WELCOME_CHANNEL_ID and MONGODB_URI and MONGODB_DB_NAME as needed. Guild-specific welcome, auto-role and log channels can be set using the setup commands.
 
 ## Commands
 ERLC: /status, /players, /queue, /serverinfo, /erlc-command
@@ -39,4 +39,4 @@ Utility: /help, /ping, /botinfo
 Give Nexly only the permissions it needs. Enable the Server Members Intent, keep Nexly's role above roles it assigns or moderates, and set STAFF_ROLE_ID. Staff applications are delivered to the configured log channel; use a private staff channel for that purpose. ERLC API availability, response fields, permissions and rate limits are controlled by the ERLC API.
 
 ## Railway
-Connect this repository to Railway, add environment variables in the Railway Variables panel and deploy. Railway runs npm start. Attach a persistent volume and set DATABASE_PATH to a file on that volume if SQLite data must survive redeployments. Never commit .env or share bot/API tokens.
+Connect this repository to Railway, add environment variables in the Railway Variables panel and deploy. Railway runs npm start. Attach a persistent volume and set DATABASE_PATH to a file on that volume if MongoDB data must survive redeployments. Never commit .env or share bot/API tokens.
