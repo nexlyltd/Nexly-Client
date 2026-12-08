@@ -10,6 +10,8 @@ Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.
 - Verification: staff verification and self-verification panel.
 - Community automation: welcome messages, auto roles and member join/leave logs.
 - Staff applications: modal form, staff inbox via configured log channel and accept/reject review.
+- Session hosting: reusable hosting panel, session posts with host/start time/details, attendee sign-ups and host/staff close controls.
+- Giveaways: create timed giveaways with configurable winner counts, one entry per member, automatic expiry and winner announcements.
 - Utilities: help, ping, bot info and custom embeds.
 - SQLite persistence for warnings, settings, tickets, suggestions, votes and applications.
 
@@ -29,6 +31,7 @@ DISCORD_TOKEN and DISCORD_CLIENT_ID are required. Configure DISCORD_GUILD_ID, ER
 ERLC: /status, /players, /queue, /serverinfo, /erlc-command
 Moderation: /warn, /warnings, /clearwarnings, /kick, /ban, /timeout, /purge, /lock, /unlock, /slowmode
 Community: /ticket, /ticket-panel, /close, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review
+Sessions & giveaways: /session-panel, /session-end, /giveaway, /giveaway-end
 Setup: /set-welcome, /set-autorole, /set-logs, /embed
 Utility: /help, /ping, /botinfo
 
