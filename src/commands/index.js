@@ -413,11 +413,12 @@ async function execute(interaction) {
     }
     if(name==="server-stats-panel") {
       const channel=interaction.options.getChannel("channel");
+      await interaction.deferReply({ephemeral:true});
       const stats=await buildServerStatsEmbed();
       const message=await channel.send({embeds:[stats]});
       await db.setSetting(interaction.guildId,"server_stats_channel",channel.id);
       await db.setSetting(interaction.guildId,"server_stats_message",message.id);
-      return interaction.reply({content:"Live ERLC server statistics panel posted in "+channel+". It refreshes automatically.",ephemeral:true});
+      return interaction.editReply("Live ERLC server statistics panel posted in "+channel+". It refreshes automatically.");
     }
     if (name==="suggestion-panel") return interaction.reply({embeds:[embed("Suggestions","Use /suggest to share an idea with the community. You can vote on suggestions using the buttons below each post.")]});
     if (name==="suggest") {
