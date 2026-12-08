@@ -50,6 +50,12 @@ const commands = [
   new SlashCommandBuilder().setName("session-end").setDescription("End a hosted session").addIntegerOption(o=>o.setName("id").setDescription("Session ID").setRequired(true)),
   new SlashCommandBuilder().setName("giveaway").setDescription("Start a giveaway").addStringOption(o=>o.setName("prize").setDescription("What are you giving away?").setRequired(true)).addIntegerOption(o=>o.setName("minutes").setDescription("Duration in minutes (1-10080)").setMinValue(1).setMaxValue(10080).setRequired(true)).addIntegerOption(o=>o.setName("winners").setDescription("Number of winners (1-10)").setMinValue(1).setMaxValue(10).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName("giveaway-end").setDescription("End a giveaway early").addIntegerOption(o=>o.setName("id").setDescription("Giveaway ID").setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  new SlashCommandBuilder().setName("staff-leaderboard").setDescription("Rank staff by recorded activity").addStringOption(o=>o.setName("period").setDescription("Activity period").addChoices({name:"7 days",value:"7"},{name:"30 days",value:"30"},{name:"All time",value:"all"}).setRequired(false)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("staff-profile").setDescription("View a staff member's full activity profile").addUserOption(o=>o.setName("user").setDescription("Staff member").setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("staff-activity").setDescription("View a staff member's recent actions").addUserOption(o=>o.setName("user").setDescription("Staff member").setRequired(true)).addIntegerOption(o=>o.setName("limit").setDescription("Number of actions (1-20)").setMinValue(1).setMaxValue(20).setRequired(false)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("staff-report").setDescription("Generate a staff activity report").addStringOption(o=>o.setName("period").setDescription("Report period").addChoices({name:"7 days",value:"7"},{name:"30 days",value:"30"}).setRequired(false)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("staff-monitor-setup").setDescription("Set the private staff activity log channel").addChannelOption(o=>o.setName("channel").setDescription("Private staff monitoring channel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName("application-review").setDescription("Accept or reject an application").addIntegerOption(o=>o.setName("id").setDescription("Application ID").setRequired(true)).addStringOption(o=>o.setName("decision").setDescription("Decision").addChoices({name:"Accept",value:"accepted"},{name:"Reject",value:"rejected"}).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
 ].map(c=>c);
 
@@ -303,7 +309,7 @@ async function execute(interaction) {
       const id=interaction.options.getInteger("id"), session=await db.getSession(id);
       if(!session || session.guild_id!==interaction.guildId || session.status!=="open") return interaction.reply({content:"Open session not found.",ephemeral:true});
       if(session.host_id!==interaction.user.id && !staff(interaction)) return interaction.reply({content:"Only the host or staff can end this session.",ephemeral:true});
-      await db.endSession(id);
+      await db.endSession(id,interaction.user.id);
       const channel=await interaction.guild.channels.fetch(session.channel_id).catch(()=>null);
       if(channel) { const msg=await channel.messages.fetch(session.message_id).catch(()=>null); if(msg) await msg.edit({embeds:[embed("Session ended: "+session.title,"Hosted by <@"+session.host_id+">\\nThis session has now ended.")],components:[]}).catch(()=>{}); }
       return interaction.reply({content:"Session #"+id+" has been ended.",ephemeral:true});
@@ -345,7 +351,7 @@ async function execute(interaction) {
     if (name==="warn") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ModerateMembers)) return interaction.reply({content:"You need Moderate Members permission.",ephemeral:true});
       const user=interaction.options.getUser("user"); const reason=interaction.options.getString("reason");
-      const id=await db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);
+      const id=await db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);\n      await db.addStaffActivity(interaction.guildId,interaction.user.id,"Issued warning",user.tag,reason,"moderation");
       await interaction.reply({content:"Warned "+user.tag+". Warning ID: #"+id});
       await log(interaction.guild,"Member warned",user.tag+" was warned by "+interaction.user.tag+". Reason: "+reason,0xf1c40f);
       return;
@@ -370,6 +376,7 @@ async function execute(interaction) {
       if (name==="kick") await member.kick(reason);
       if (name==="ban") await interaction.guild.members.ban(user,{reason});
       if (name==="timeout") await member.timeout(interaction.options.getInteger("minutes")*60000,reason);
+      await db.addStaffActivity(interaction.guildId,interaction.user.id,name+" member",user.tag,reason,"moderation");
       await interaction.reply(user.tag+" has been "+(name==="timeout"?"timed out":name+"ed")+". Reason: "+reason);
       return log(interaction.guild,"Member "+name, user.tag+" was "+name+"ed by "+interaction.user.tag+". Reason: "+reason,0xe74c3c);
     }
@@ -402,14 +409,46 @@ async function execute(interaction) {
     if(name==="set-ticket-category") { const category=interaction.options.getChannel("category"); await db.setSetting(interaction.guildId,"ticket_category",category.id); return interaction.reply({content:"New tickets will be created in "+category+".",ephemeral:true}); }
     if(name==="set-ticket-transcripts") { const channel=interaction.options.getChannel("channel"); await db.setSetting(interaction.guildId,"ticket_transcript_channel",channel.id); return interaction.reply({content:"Closed ticket transcripts will be archived in "+channel+".",ephemeral:true}); }
     if(name==="staff-stats") {
-      const user=interaction.options.getUser("user"), stats=await db.getStaffStats(interaction.guildId,user.id);
+      const user=interaction.options.getUser("user"), stats=await db.getStaffProfile(interaction.guildId,user.id);
       const card=new EmbedBuilder().setColor(0x8b5cf6).setAuthor({name:"NEXLY • STAFF INSIGHTS",iconURL:user.displayAvatarURL()}).setTitle("Staff activity")
         .setThumbnail(user.displayAvatarURL({size:256})).addFields(
           {name:"Staff member",value:user.tag,inline:false},
-          {name:"Warnings issued",value:String(stats.warnings),inline:true},
-          {name:"Tickets closed",value:String(stats.tickets),inline:true}
-        ).setFooter({text:"Nexly Staff Statistics"}).setTimestamp();
+          {name:"Total actions",value:String(stats.total),inline:true},
+          {name:"Tickets closed",value:String(stats.tickets),inline:true},
+          {name:"Moderation",value:String(stats.moderation),inline:true},
+          {name:"Applications",value:String(stats.applications),inline:true},
+          {name:"Sessions",value:String(stats.sessions),inline:true}
+        ).setFooter({text:"Nexly Staff Monitoring"}).setTimestamp();
       return interaction.reply({embeds:[card],ephemeral:true});
+    }
+
+    if(name==="staff-leaderboard") {
+      const period=interaction.options.getString("period")||"7";
+      const rows=await db.getStaffLeaderboard(interaction.guildId,period==="all"?null:Number(period));
+      const body=rows.length?rows.slice(0,10).map((r,i)=>"**"+(i+1)+".** <@"+r.staff_id+"> — **"+r.total+"** actions ("+r.tickets+" tickets, "+r.moderation+" moderation, "+r.applications+" applications, "+r.sessions+" sessions)").join("\\n"):"No staff activity has been recorded for this period yet.";
+      return interaction.reply({embeds:[embed("Staff leaderboard • "+(period==="all"?"All time":period+" days"),body,0x8b5cf6)],ephemeral:true});
+    }
+    if(name==="staff-profile") {
+      const user=interaction.options.getUser("user"), stats=await db.getStaffProfile(interaction.guildId,user.id);
+      const card=embed("Staff profile • "+user.tag,"**Total actions:** "+stats.total+"\\n**Tickets closed:** "+stats.tickets+"\\n**Moderation actions:** "+stats.moderation+"\\n**Applications reviewed:** "+stats.applications+"\\n**Sessions hosted/ended:** "+stats.sessions+"\\n**Last recorded activity:** "+(stats.last_activity?"<t:"+Math.floor(new Date(stats.last_activity).getTime()/1000)+":R>":"No activity recorded"),0x8b5cf6).setThumbnail(user.displayAvatarURL({size:256}));
+      return interaction.reply({embeds:[card],ephemeral:true});
+    }
+    if(name==="staff-activity") {
+      const user=interaction.options.getUser("user"), limit=interaction.options.getInteger("limit")||10;
+      const rows=await db.getStaffActivity(interaction.guildId,user.id,limit);
+      const body=rows.length?rows.map(r=>"<t:"+Math.floor(new Date(r.created_at).getTime()/1000)+":R> — **"+r.action+"**"+(r.target?" • "+r.target:"")+(r.reason?"\\n└ "+r.reason.slice(0,180):"")).join("\\n"):"No recorded activity found.";
+      return interaction.reply({embeds:[embed("Recent staff activity • "+user.tag,body,0x8b5cf6)],ephemeral:true});
+    }
+    if(name==="staff-report") {
+      const days=Number(interaction.options.getString("period")||"7"), rows=await db.getStaffLeaderboard(interaction.guildId,days);
+      const total=rows.reduce((sum,r)=>sum+r.total,0);
+      const body="**Period:** Last "+days+" days\\n**Total recorded actions:** "+total+"\\n**Active staff:** "+rows.length+"\\n\\n"+(rows.length?rows.slice(0,10).map((r,i)=>"**"+(i+1)+".** <@"+r.staff_id+"> — "+r.total+" actions").join("\\n"):"No activity recorded in this period.");
+      return interaction.reply({embeds:[embed("Staff activity report",body,0x8b5cf6)],ephemeral:true});
+    }
+    if(name==="staff-monitor-setup") {
+      const channel=interaction.options.getChannel("channel");
+      await db.setSetting(interaction.guildId,"staff_monitor_channel",channel.id);
+      return interaction.reply({content:"Staff activity notifications will be sent to "+channel+". Keep this channel private to management.",ephemeral:true});
     }
     if(name==="server-stats-panel") {
       const channel=interaction.options.getChannel("channel");
