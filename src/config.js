@@ -14,6 +14,7 @@ module.exports = {
   guildId: process.env.DISCORD_GUILD_ID || null,
   erlcApiKey: process.env.ERLC_API_KEY || "",
   logChannelId: process.env.LOG_CHANNEL_ID || "",
+  applicationChannelId: process.env.APPLICATION_CHANNEL_ID || "",
   ticketCategoryId: process.env.TICKET_CATEGORY_ID || "",
   staffRoleId: process.env.STAFF_ROLE_ID || "",
   verifiedRoleId: process.env.VERIFIED_ROLE_ID || "",
