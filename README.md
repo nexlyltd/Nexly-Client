@@ -5,13 +5,15 @@ Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.
 ## Features
 - ERLC integration: server status, player list, queue, server information and server command execution.
 - Moderation: warn, warning history, clear warnings, kick, ban, timeout, purge, lock/unlock and slowmode.
-- Tickets: private ticket creation, panels and close controls.
+- Tickets: branded support panels, private ticket creation, claim/close controls, configurable ticket categories and archived text transcripts.
 - Suggestions: submit ideas and allow one recorded vote per member.
 - Verification: staff verification and self-verification panel.
 - Community automation: welcome messages, auto roles and member join/leave logs.
 - Staff applications: modal form, staff inbox via configured log channel and accept/reject review.
 - Session hosting: reusable hosting panel, session posts with host/start time/details, attendee sign-ups and host/staff close controls.
 - Giveaways: create timed giveaways with configurable winner counts, one entry per member, automatic expiry and winner announcements.
+- Staff insights: warning and ticket-closure statistics per staff member.
+- Live ERLC monitoring: Discord-only server statistics panel with automatic 60-second refreshes.
 - Utilities: help, ping, bot info and custom embeds.
 - MongoDB persistence for warnings, settings, tickets, suggestions, votes, applications, sessions and giveaways.
 
@@ -39,12 +41,12 @@ Optional:
 - ERLC_API_KEY: required only for ERLC server commands and live server information.
 - LOG_CHANNEL_ID, TICKET_CATEGORY_ID, STAFF_ROLE_ID, VERIFIED_ROLE_ID, WELCOME_CHANNEL_ID: optional server configuration.
 
-Guild-specific welcome, auto-role and log channels can also be set using the setup commands.
+Guild-specific welcome, auto-role, log, ticket category, and transcript archive channels can also be set using the setup commands. Run /server-stats-panel to publish an automatically refreshed ERLC stats embed in a Discord channel.
 
 ## Commands
 ERLC: /status, /players, /queue, /serverinfo, /erlc-command
 Moderation: /warn, /warnings, /clearwarnings, /kick, /ban, /timeout, /purge, /lock, /unlock, /slowmode, /memberinfo
-Community: /ticket, /ticket-panel, /close, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review, /set-applications
+Community: /ticket, /ticket-panel, /close, /set-ticket-category, /set-ticket-transcripts, /staff-stats, /server-stats-panel, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review, /set-applications
 Sessions & giveaways: /session-panel, /session-end, /giveaway, /giveaway-end
 Setup: /set-welcome, /set-autorole, /set-logs, /embed
 Utility: /help, /ping, /botinfo
