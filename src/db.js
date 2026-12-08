@@ -12,8 +12,8 @@ async function connect() {
     return Promise.all([
       database.collection("warnings").createIndex({ guild_id: 1, user_id: 1, id: -1 }),
       database.collection("settings").createIndex({ guild_id: 1, key: 1 }, { unique: true }),
-      database.collection("tickets").createIndex({ guild_id: 1, user_id: 1, closed_at: 1 }),
-      database.collection("tickets").createIndex({ channel_id: 1 }),
+      database.collection("tickets").createIndex({ guild_id: 1, user_id: 1 }, { unique: true, partialFilterExpression: { closed_at: null } }),
+      database.collection("tickets").createIndex({ channel_id: 1 }, { unique: true }),
       database.collection("suggestion_votes").createIndex({ suggestion_id: 1, user_id: 1 }, { unique: true }),
       database.collection("session_attendees").createIndex({ session_id: 1, user_id: 1 }, { unique: true }),
       database.collection("giveaway_entries").createIndex({ giveaway_id: 1, user_id: 1 }, { unique: true }),
