@@ -39,4 +39,4 @@ Utility: /help, /ping, /botinfo
 Give Nexly only the permissions it needs. Enable the Server Members Intent, keep Nexly's role above roles it assigns or moderates, and set STAFF_ROLE_ID. Staff applications are delivered to the configured log channel; use a private staff channel for that purpose. ERLC API availability, response fields, permissions and rate limits are controlled by the ERLC API.
 
 ## Railway
-Connect this repository to Railway, add environment variables in the Railway Variables panel and deploy. Railway runs npm start. Attach a persistent volume and set DATABASE_PATH to a file on that volume if MongoDB data must survive redeployments. Never commit .env or share bot/API tokens.
+Connect this repository to Railway, add environment variables in the Railway Variables panel and deploy. Railway runs npm start. Create a MongoDB Atlas cluster, copy its connection string into MONGODB_URI, set MONGODB_DB_NAME (for example, nexly), and allow your hosting provider's outbound IP in Atlas Network Access. MongoDB Atlas stores the bot data independently of Railway redeployments. Never commit .env or share bot/API tokens.
