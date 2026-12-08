@@ -157,10 +157,10 @@ module.exports = {
     });
     return id;
   },
-  reviewApplication: async (id, status, reviewer) => {
+  reviewApplication: async (id, guildId, status, reviewer) => {
     const result = await (await collection("applications")).findOneAndUpdate(
-      { id, status: "pending" },
-      { $set: { status, reviewed_by: reviewer } },
+      { id, guild_id: guildId, status: "pending" },
+      { $set: { status, reviewed_by: reviewer, reviewed_at: now() } },
       { returnDocument: "before" }
     );
     return result || null;
