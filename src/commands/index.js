@@ -231,6 +231,7 @@ async function execute(interaction) {
         const claimed=EmbedBuilder.from(interaction.message.embeds[0]||embed("Support ticket",""))
           .addFields({name:"Claimed by",value:interaction.user.toString(),inline:true});
         await interaction.message.edit({embeds:[claimed]});
+        await recordStaffActivity(interaction,"Claimed support ticket",ticket.user_id,null,"ticket");
         return interaction.reply({content:"You have claimed this ticket.",ephemeral:true});
       }
       if (interaction.customId==="verify:self") {
