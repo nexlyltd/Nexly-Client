@@ -12,7 +12,7 @@ Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.
 - Staff applications: modal form, staff inbox via configured log channel and accept/reject review.
 - Session hosting: reusable hosting panel, session posts with host/start time/details, attendee sign-ups and host/staff close controls.
 - Giveaways: create timed giveaways with configurable winner counts, one entry per member, automatic expiry and winner announcements.
-- Staff insights: warning and ticket-closure statistics per staff member.
+- Staff monitoring: persistent activity history, staff profiles, 7/30-day and all-time leaderboards, activity reports, and a configurable private staff activity log channel. Tracks recorded moderation actions, ticket closures, application reviews and session endings.
 - Live ERLC monitoring: Discord-only server statistics panel with automatic 60-second refreshes.
 - Utilities: help, ping, bot info and custom embeds.
 - MongoDB persistence for warnings, settings, tickets, suggestions, votes, applications, sessions and giveaways.
@@ -46,7 +46,7 @@ Guild-specific welcome, auto-role, log, ticket category, and transcript archive 
 ## Commands
 ERLC: /status, /players, /queue, /serverinfo, /erlc-command
 Moderation: /warn, /warnings, /clearwarnings, /kick, /ban, /timeout, /purge, /lock, /unlock, /slowmode, /memberinfo
-Community: /ticket, /ticket-panel, /close, /set-ticket-category, /set-ticket-transcripts, /staff-stats, /server-stats-panel, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review, /set-applications
+Community: /ticket, /ticket-panel, /close, /set-ticket-category, /set-ticket-transcripts, /staff-stats, /staff-leaderboard, /staff-profile, /staff-activity, /staff-report, /staff-monitor-setup, /server-stats-panel, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review, /set-applications
 Sessions & giveaways: /session-panel, /session-end, /giveaway, /giveaway-end
 Setup: /set-welcome, /set-autorole, /set-logs, /embed
 Utility: /help, /ping, /botinfo
