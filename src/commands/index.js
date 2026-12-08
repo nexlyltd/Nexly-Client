@@ -1,7 +1,7 @@
 const {
   SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder,
-  TextInputStyle, PermissionsBitField
+  TextInputStyle, PermissionsBitField, AttachmentBuilder
 } = require("discord.js");
 const db = require("../db");
 const erlc = require("../services/erlc");
@@ -28,7 +28,11 @@ const commands = [
   new SlashCommandBuilder().setName("unlock").setDescription("Unlock the current channel").setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
   new SlashCommandBuilder().setName("slowmode").setDescription("Set channel slowmode").addIntegerOption(o=>o.setName("seconds").setDescription("0-21600 seconds").setMinValue(0).setMaxValue(21600).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
   new SlashCommandBuilder().setName("ticket").setDescription("Open a private support ticket"),
-  new SlashCommandBuilder().setName("ticket-panel").setDescription("Post a ticket panel").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("ticket-panel").setDescription("Post the Nexly support ticket panel").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("set-ticket-category").setDescription("Set the category where tickets are created").addChannelOption(o=>o.setName("category").setDescription("Ticket category").addChannelTypes(ChannelType.GuildCategory).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("set-ticket-transcripts").setDescription("Choose where closed ticket transcripts are sent").addChannelOption(o=>o.setName("channel").setDescription("Transcript archive channel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("staff-stats").setDescription("View staff activity statistics").addUserOption(o=>o.setName("user").setDescription("Staff member to view").setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("server-stats-panel").setDescription("Post a live ERLC server stats panel").addChannelOption(o=>o.setName("channel").setDescription("Channel for the live stats panel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName("close").setDescription("Close the current ticket"),
   new SlashCommandBuilder().setName("suggest").setDescription("Submit a server suggestion").addStringOption(o=>o.setName("idea").setDescription("Your suggestion").setRequired(true)),
   new SlashCommandBuilder().setName("suggestion-panel").setDescription("Post a suggestion guide").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
@@ -89,16 +93,49 @@ async function createTicket(interaction) {
     ]
   });
   await db.openTicket(interaction.guildId,interaction.user.id,channel.id);
-  const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("ticket:close").setLabel("Close ticket").setStyle(ButtonStyle.Danger));
-  await channel.send({content:"Welcome "+interaction.user+". Please explain how we can help. Staff will be with you shortly.",components:[row]});
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("ticket:claim").setLabel("Claim ticket").setEmoji("🙋").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId("ticket:close").setLabel("Close ticket").setEmoji("🔒").setStyle(ButtonStyle.Danger)
+  );
+  const welcome = new EmbedBuilder().setColor(0x8b5cf6).setAuthor({name:"NEXLY • SUPPORT"}).setTitle("Support ticket opened")
+    .setDescription("Welcome "+interaction.user+"! Please describe your issue below. A member of our team will be with you shortly.")
+    .addFields({name:"Ticket owner",value:interaction.user.toString(),inline:true},{name:"Status",value:"🟢 Open",inline:true})
+    .setFooter({text:"Nexly Support • Please be patient"}).setTimestamp();
+  await channel.send({content:config.staffRoleId?"<@&"+config.staffRoleId+">":undefined,embeds:[welcome],components:[row],allowedMentions:{roles:config.staffRoleId?[config.staffRoleId]:[]}});
   await interaction.reply({content:"Your ticket has been created: "+channel,ephemeral:true});
 }
 async function closeTicket(interaction) {
   const ticket=await db.getTicketByChannel(interaction.guildId,interaction.channelId);
   if (!ticket) return interaction.reply({content:"This channel is not an open Nexly ticket.",ephemeral:true});
   if (ticket.user_id!==interaction.user.id && !staff(interaction)) return interaction.reply({content:"Only the ticket opener or staff can close this ticket.",ephemeral:true});
-  await db.closeTicket(interaction.channelId);
-  await interaction.reply({content:"Ticket closed. This channel will be deleted in 5 seconds."});
+  await interaction.deferReply();
+  const transcriptChannelId=await db.getSetting(interaction.guildId,"ticket_transcript_channel")||await db.getSetting(interaction.guildId,"log_channel")||config.logChannelId;
+  if(transcriptChannelId) {
+    const archive=await interaction.guild.channels.fetch(transcriptChannelId).catch(()=>null);
+    if(archive && archive.isTextBased()) {
+      const collected=[]; let before;
+      for(let page=0;page<10;page++) {
+        const batch=await interaction.channel.messages.fetch({limit:100,before}).catch(()=>null);
+        if(!batch || !batch.size) break;
+        collected.push(...batch.values());
+        before=batch.last().id;
+        if(batch.size<100) break;
+      }
+      collected.sort((a,b)=>a.createdTimestamp-b.createdTimestamp);
+      const lines=collected.map(m=>{
+        const stamp=new Date(m.createdTimestamp).toISOString();
+        const body=(m.content||"").replace(/\n/g," ");
+        const files=[...m.attachments.values()].map(a=>a.url).join(" ");
+        const embeds=m.embeds.map(e=>e.title||e.description||"[embed]").join(" ");
+        return "["+stamp+"] "+m.author.tag+": "+body+(files?" [Files: "+files+"]":"")+(embeds?" [Embed: "+embeds+"]":"");
+      });
+      const transcript="# Nexly Ticket Transcript\nGuild: "+interaction.guild.name+" ("+interaction.guildId+")\nChannel: "+interaction.channel.name+"\nTicket owner: "+ticket.user_id+"\nClosed by: "+interaction.user.tag+"\n\n"+lines.join("\n");
+      const file=new AttachmentBuilder(Buffer.from(transcript,"utf8"),{name:"ticket-"+interaction.channelId+"-transcript.txt"});
+      await archive.send({embeds:[embed("Ticket transcript","**Channel:** #"+interaction.channel.name+"\n**Opened by:** <@"+ticket.user_id+">\n**Closed by:** "+interaction.user+"\n**Messages:** "+collected.length,0x8b5cf6)],files:[file]}).catch(error=>console.error("Transcript archive failed:",error));
+    }
+  }
+  await db.closeTicket(interaction.channelId,interaction.user.id);
+  await interaction.editReply("Ticket closed. A transcript has been archived when a transcript channel is configured. This channel will be deleted in 5 seconds.");
   setTimeout(()=>interaction.channel.delete("Ticket closed").catch(()=>{}),5000);
 }
 async function finishGiveaway(client,giveaway) {
@@ -120,6 +157,32 @@ async function finishGiveaway(client,giveaway) {
 }
 async function processExpiredGiveaways(client) {
   for(const giveaway of await db.getExpiredGiveaways(Math.floor(Date.now()/1000))) await finishGiveaway(client,giveaway);
+}
+async function buildServerStatsEmbed() {
+  const [server,players,queue]=await Promise.all([erlc.getServerStatus(),erlc.getPlayers(),erlc.getQueue()]);
+  const online=Array.isArray(players)?players.length:Number(server?.Players??server?.players??0);
+  const max=Number(server?.MaxPlayers??server?.maxPlayers??server?.MaxPlayersCount??0);
+  const queued=Array.isArray(queue)?queue.length:Number(queue?.length??queue?.Queue??queue?.queue??0);
+  const serverName=server?.Name||server?.name||server?.ServerName||"ERLC Server";
+  return new EmbedBuilder().setColor(0x8b5cf6).setAuthor({name:"NEXLY • LIVE SERVER MONITOR"})
+    .setTitle("🚓 "+serverName).setDescription("Live statistics from your Emergency Response: Liberty County server.")
+    .addFields(
+      {name:"🟢 Players online",value:String(online)+(max>0?" / "+max:""),inline:true},
+      {name:"⏳ Queue",value:String(queued),inline:true},
+      {name:"📡 Status",value:"Online",inline:true}
+    ).setFooter({text:"Nexly Live Stats • Auto-refreshes every 60 seconds"}).setTimestamp();
+}
+async function updateServerStatsPanels(client) {
+  for(const guild of client.guilds.cache.values()) {
+    const channelId=await db.getSetting(guild.id,"server_stats_channel");
+    const messageId=await db.getSetting(guild.id,"server_stats_message");
+    if(!channelId||!messageId) continue;
+    try {
+      const channel=await guild.channels.fetch(channelId);
+      const message=await channel.messages.fetch(messageId);
+      await message.edit({embeds:[await buildServerStatsEmbed()]});
+    } catch(error) { console.warn("Live server stats refresh failed for guild "+guild.id+":",error.message||error); }
+  }
 }
 async function execute(interaction) {
   try {
@@ -147,6 +210,15 @@ async function execute(interaction) {
         return interaction.reply({content:"You're entered in giveaway #"+id+"! Good luck.",ephemeral:true});
       }
       if (interaction.customId==="ticket:close") return closeTicket(interaction);
+      if (interaction.customId==="ticket:claim") {
+        if(!staff(interaction)) return interaction.reply({content:"Only authorised staff can claim tickets.",ephemeral:true});
+        const ticket=await db.getTicketByChannel(interaction.guildId,interaction.channelId);
+        if(!ticket) return interaction.reply({content:"This ticket is no longer open.",ephemeral:true});
+        const claimed=EmbedBuilder.from(interaction.message.embeds[0]||embed("Support ticket",""))
+          .addFields({name:"Claimed by",value:interaction.user.toString(),inline:true});
+        await interaction.message.edit({embeds:[claimed]});
+        return interaction.reply({content:"You have claimed this ticket.",ephemeral:true});
+      }
       if (interaction.customId==="verify:self") {
         if (!config.verifiedRoleId) return interaction.reply({content:"Verification role is not configured. Please contact staff.",ephemeral:true});
         const role=await interaction.guild.roles.fetch(config.verifiedRoleId).catch(()=>null);
@@ -318,10 +390,35 @@ async function execute(interaction) {
     }
     if (name==="ticket") return createTicket(interaction);
     if (name==="ticket-panel") {
-      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("ticket:open").setLabel("Open a ticket").setStyle(ButtonStyle.Primary));
-      return interaction.reply({embeds:[embed("Need support?","Press the button below to open a private support ticket.")],components:[row]});
+      const panel=new EmbedBuilder().setColor(0x8b5cf6).setAuthor({name:"NEXLY • CUSTOMER SUPPORT"})
+        .setTitle("How can we help you?")
+        .setDescription("Need assistance? Open a private ticket and our team will help you as soon as possible.\n\n**Before opening a ticket**\n• Please explain your issue clearly\n• Include relevant screenshots or evidence\n• Please do not open multiple tickets for the same issue")
+        .addFields({name:"🛠️ Support",value:"Private help from the Nexly team",inline:true},{name:"🔒 Private",value:"Only you and staff can see your ticket",inline:true})
+        .setFooter({text:"Nexly Support • We appreciate your patience"});
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("ticket:open").setLabel("Create support ticket").setEmoji("🎫").setStyle(ButtonStyle.Primary));
+      return interaction.reply({embeds:[panel],components:[row]});
     }
     if (name==="close") return closeTicket(interaction);
+    if(name==="set-ticket-category") { const category=interaction.options.getChannel("category"); await db.setSetting(interaction.guildId,"ticket_category",category.id); return interaction.reply({content:"New tickets will be created in "+category+".",ephemeral:true}); }
+    if(name==="set-ticket-transcripts") { const channel=interaction.options.getChannel("channel"); await db.setSetting(interaction.guildId,"ticket_transcript_channel",channel.id); return interaction.reply({content:"Closed ticket transcripts will be archived in "+channel+".",ephemeral:true}); }
+    if(name==="staff-stats") {
+      const user=interaction.options.getUser("user"), stats=await db.getStaffStats(interaction.guildId,user.id);
+      const card=new EmbedBuilder().setColor(0x8b5cf6).setAuthor({name:"NEXLY • STAFF INSIGHTS",iconURL:user.displayAvatarURL()}).setTitle("Staff activity")
+        .setThumbnail(user.displayAvatarURL({size:256})).addFields(
+          {name:"Staff member",value:user.tag,inline:false},
+          {name:"Warnings issued",value:String(stats.warnings),inline:true},
+          {name:"Tickets closed",value:String(stats.tickets),inline:true}
+        ).setFooter({text:"Nexly Staff Statistics"}).setTimestamp();
+      return interaction.reply({embeds:[card],ephemeral:true});
+    }
+    if(name==="server-stats-panel") {
+      const channel=interaction.options.getChannel("channel");
+      const stats=await buildServerStatsEmbed();
+      const message=await channel.send({embeds:[stats]});
+      await db.setSetting(interaction.guildId,"server_stats_channel",channel.id);
+      await db.setSetting(interaction.guildId,"server_stats_message",message.id);
+      return interaction.reply({content:"Live ERLC server statistics panel posted in "+channel+". It refreshes automatically.",ephemeral:true});
+    }
     if (name==="suggestion-panel") return interaction.reply({embeds:[embed("Suggestions","Use /suggest to share an idea with the community. You can vote on suggestions using the buttons below each post.")]});
     if (name==="suggest") {
       const idea=interaction.options.getString("idea"); const id=await db.addSuggestion(interaction.guildId,interaction.user.id,idea);
@@ -397,4 +494,4 @@ async function execute(interaction) {
     else await interaction.reply({content:message,ephemeral:true}).catch(()=>{});
   }
 }
-module.exports={commands,execute,log,processExpiredGiveaways};
+module.exports={commands,execute,log,processExpiredGiveaways,updateServerStatsPanels};
