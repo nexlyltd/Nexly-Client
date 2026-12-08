@@ -19,6 +19,10 @@ async function connect() {
       database.collection("giveaway_entries").createIndex({ giveaway_id: 1, user_id: 1 }, { unique: true }),
       database.collection("giveaways").createIndex({ status: 1, ends_at: 1 })
     ]).then(() => database);
+  }).catch(error => {
+    connecting = null;
+    database = null;
+    throw error;
   });
   return connecting;
 }
@@ -30,11 +34,15 @@ async function collection(name) {
 
 async function nextId(name) {
   const counters = await collection("counters");
+  // MongoDB Node driver v6 returns the document directly by default.
   const result = await counters.findOneAndUpdate(
     { _id: name },
     { $inc: { value: 1 } },
     { upsert: true, returnDocument: "after" }
   );
+  if (!result || typeof result.value !== "number") {
+    throw new Error("Could not generate an ID for "+name);
+  }
   return result.value;
 }
 
