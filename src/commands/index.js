@@ -1,0 +1,244 @@
+const {
+  SlashCommandBuilder, PermissionFlagsBits, ChannelType, EmbedBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder,
+  TextInputStyle, PermissionsBitField
+} = require("discord.js");
+const db = require("../db");
+const erlc = require("../services/erlc");
+const config = require("../config");
+
+const BRAND = 0x5865f2;
+const commands = [
+  new SlashCommandBuilder().setName("ping").setDescription("Check Nexly's response time"),
+  new SlashCommandBuilder().setName("help").setDescription("Show Nexly's command guide"),
+  new SlashCommandBuilder().setName("botinfo").setDescription("Show information about Nexly"),
+  new SlashCommandBuilder().setName("status").setDescription("Show your ERLC server status"),
+  new SlashCommandBuilder().setName("players").setDescription("List players in your ERLC server"),
+  new SlashCommandBuilder().setName("queue").setDescription("Show the ERLC server queue"),
+  new SlashCommandBuilder().setName("serverinfo").setDescription("Show ERLC server information"),
+  new SlashCommandBuilder().setName("erlc-command").setDescription("Run an ERLC server command").addStringOption(o=>o.setName("command").setDescription("Command to send to the ERLC server").setRequired(true)),
+  new SlashCommandBuilder().setName("warn").setDescription("Warn a member").addUserOption(o=>o.setName("user").setDescription("Member to warn").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(true)),
+  new SlashCommandBuilder().setName("warnings").setDescription("View a member's warnings").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)),
+  new SlashCommandBuilder().setName("clearwarnings").setDescription("Clear a member's warnings").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)),
+  new SlashCommandBuilder().setName("kick").setDescription("Kick a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(false)),
+  new SlashCommandBuilder().setName("ban").setDescription("Ban a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(false)),
+  new SlashCommandBuilder().setName("timeout").setDescription("Timeout a member").addUserOption(o=>o.setName("user").setDescription("Member").setRequired(true)).addIntegerOption(o=>o.setName("minutes").setDescription("Duration in minutes (1-40320)").setMinValue(1).setMaxValue(40320).setRequired(true)).addStringOption(o=>o.setName("reason").setDescription("Reason").setRequired(false)),
+  new SlashCommandBuilder().setName("purge").setDescription("Delete recent messages").addIntegerOption(o=>o.setName("amount").setDescription("Number of messages (1-100)").setMinValue(1).setMaxValue(100).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+  new SlashCommandBuilder().setName("lock").setDescription("Lock the current channel").setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+  new SlashCommandBuilder().setName("unlock").setDescription("Unlock the current channel").setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+  new SlashCommandBuilder().setName("slowmode").setDescription("Set channel slowmode").addIntegerOption(o=>o.setName("seconds").setDescription("0-21600 seconds").setMinValue(0).setMaxValue(21600).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+  new SlashCommandBuilder().setName("ticket").setDescription("Open a private support ticket"),
+  new SlashCommandBuilder().setName("ticket-panel").setDescription("Post a ticket panel").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("close").setDescription("Close the current ticket"),
+  new SlashCommandBuilder().setName("suggest").setDescription("Submit a server suggestion").addStringOption(o=>o.setName("idea").setDescription("Your suggestion").setRequired(true)),
+  new SlashCommandBuilder().setName("suggestion-panel").setDescription("Post a suggestion guide").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("verify").setDescription("Verify a member").addUserOption(o=>o.setName("user").setDescription("Member to verify").setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
+  new SlashCommandBuilder().setName("verify-panel").setDescription("Post the self-verification panel").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("set-welcome").setDescription("Set the welcome channel").addChannelOption(o=>o.setName("channel").setDescription("Welcome channel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("set-autorole").setDescription("Set the role given to new members").addRoleOption(o=>o.setName("role").setDescription("Auto role").setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("set-logs").setDescription("Set the moderation log channel").addChannelOption(o=>o.setName("channel").setDescription("Log channel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("embed").setDescription("Create a custom embed").addStringOption(o=>o.setName("title").setDescription("Embed title").setRequired(true)).addStringOption(o=>o.setName("description").setDescription("Embed text").setRequired(true)).addStringOption(o=>o.setName("color").setDescription("Hex colour, e.g. #5865F2").setRequired(false)).setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+  new SlashCommandBuilder().setName("apply").setDescription("Open the staff application form"),
+  new SlashCommandBuilder().setName("application-panel").setDescription("Post the staff application panel").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("application-review").setDescription("Accept or reject an application").addIntegerOption(o=>o.setName("id").setDescription("Application ID").setRequired(true)).addStringOption(o=>o.setName("decision").setDescription("Decision").addChoices({name:"Accept",value:"accepted"},{name:"Reject",value:"rejected"}).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+].map(c=>c);
+
+const embed = (title, description, color=BRAND) => new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setTimestamp();
+async function log(guild, title, description, color=BRAND) {
+  const channelId = db.getSetting(guild.id,"log_channel") || config.logChannelId;
+  if (!channelId) return;
+  const channel = await guild.channels.fetch(channelId).catch(()=>null);
+  if (channel && channel.isTextBased()) await channel.send({embeds:[embed(title,description,color)]}).catch(()=>{});
+}
+function staff(interaction) {
+  return interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ||
+    (config.staffRoleId && interaction.member?.roles?.cache?.has(config.staffRoleId));
+}
+async function createTicket(interaction) {
+  const existing = db.getTicket(interaction.guildId,interaction.user.id);
+  if (existing) return interaction.reply({content:"You already have an open ticket: <#"+existing.channel_id+">",ephemeral:true});
+  const channel = await interaction.guild.channels.create({
+    name:"ticket-"+interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,16),
+    type:ChannelType.GuildText,
+    parent:db.getSetting(interaction.guildId,"ticket_category") || config.ticketCategoryId || undefined,
+    permissionOverwrites:[
+      {id:interaction.guild.roles.everyone.id,deny:[PermissionFlagsBits.ViewChannel]},
+      {id:interaction.user.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.AttachFiles]},
+      ...(config.staffRoleId ? [{id:config.staffRoleId,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}] : [])
+    ]
+  });
+  db.openTicket(interaction.guildId,interaction.user.id,channel.id);
+  const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("ticket:close").setLabel("Close ticket").setStyle(ButtonStyle.Danger));
+  await channel.send({content:"Welcome "+interaction.user+". Please explain how we can help. Staff will be with you shortly.",components:[row]});
+  await interaction.reply({content:"Your ticket has been created: "+channel,ephemeral:true});
+}
+async function closeTicket(interaction) {
+  const ticket=db.getTicketByChannel(interaction.guildId,interaction.channelId);
+  if (!ticket) return interaction.reply({content:"This channel is not an open Nexly ticket.",ephemeral:true});
+  if (ticket.user_id!==interaction.user.id && !staff(interaction)) return interaction.reply({content:"Only the ticket opener or staff can close this ticket.",ephemeral:true});
+  db.closeTicket(interaction.channelId);
+  await interaction.reply({content:"Ticket closed. This channel will be deleted in 5 seconds."});
+  setTimeout(()=>interaction.channel.delete("Ticket closed").catch(()=>{}),5000);
+}
+async function execute(interaction) {
+  try {
+    if (interaction.isButton()) {
+      if (interaction.customId==="ticket:open") return createTicket(interaction);
+      if (interaction.customId==="ticket:close") return closeTicket(interaction);
+      if (interaction.customId==="verify:self") {
+        if (!config.verifiedRoleId) return interaction.reply({content:"Verification role is not configured. Please contact staff.",ephemeral:true});
+        const role=await interaction.guild.roles.fetch(config.verifiedRoleId).catch(()=>null);
+        if (!role) return interaction.reply({content:"The configured verification role could not be found.",ephemeral:true});
+        await interaction.member.roles.add(role,"Self verification");
+        return interaction.reply({content:"You are now verified. Welcome!",ephemeral:true});
+      }
+      if (interaction.customId.startsWith("suggest:")) {
+        const parts=interaction.customId.split(":"); const id=Number(parts[1]); const vote=parts[2];
+        if (!db.voteSuggestion(id,interaction.user.id,vote)) return interaction.reply({content:"You have already voted on this suggestion.",ephemeral:true});
+        return interaction.reply({content:"Your vote has been counted.",ephemeral:true});
+      }
+      if (interaction.customId==="application:start") {
+        const modal=new ModalBuilder().setCustomId("application:submit").setTitle("Nexly Staff Application");
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("age").setLabel("Your age").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(3)),
+          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("experience").setLabel("Previous staff experience").setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
+          new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("why").setLabel("Why do you want to join our team?").setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000))
+        );
+        return interaction.showModal(modal);
+      }
+    }
+    if (interaction.isModalSubmit() && interaction.customId==="application:submit") {
+      const id=db.addApplication(interaction.guildId,interaction.user.id,interaction.fields.getTextInputValue("age"),interaction.fields.getTextInputValue("experience"),interaction.fields.getTextInputValue("why"));
+      const channelId=db.getSetting(interaction.guildId,"log_channel")||config.logChannelId;
+      const channel=channelId?await interaction.guild.channels.fetch(channelId).catch(()=>null):null;
+      if (channel) await channel.send({embeds:[embed("Staff application #"+id,"Applicant: "+interaction.user+" ("+interaction.user.id+")\n**Age:** "+interaction.fields.getTextInputValue("age")+"\n**Experience:** "+interaction.fields.getTextInputValue("experience")+"\n**Why Nexly:** "+interaction.fields.getTextInputValue("why"))]});
+      return interaction.reply({content:"Your application has been submitted. Reference: #"+id,ephemeral:true});
+    }
+    if (!interaction.isChatInputCommand()) return;
+    const name=interaction.commandName;
+    if (name==="ping") return interaction.reply({content:"Pong! "+interaction.client.ws.ping+"ms",ephemeral:true});
+    if (name==="help") return interaction.reply({embeds:[embed("Nexly commands","**ERLC**\n/status · /players · /queue · /serverinfo · /erlc-command\n\n**Moderation**\n/warn · /warnings · /clearwarnings · /kick · /ban · /timeout · /purge · /lock · /unlock · /slowmode\n\n**Community**\n/ticket · /ticket-panel · /close · /suggest · /suggestion-panel · /verify · /verify-panel · /apply · /application-panel · /application-review\n\n**Server setup**\n/set-welcome · /set-autorole · /set-logs · /embed\n\nUse /help any time to see this list.")],ephemeral:true});
+    if (name==="botinfo") return interaction.reply({embeds:[embed("Nexly","An ERLC community management bot.\nBuilt with Discord.js and SQLite.\nVersion 1.1.0")] ,ephemeral:true});
+    if (["status","players","queue","serverinfo","erlc-command"].includes(name)) {
+      await interaction.deferReply({ephemeral:name==="erlc-command"});
+      let data;
+      if (name==="status") data=await erlc.getServerStatus();
+      if (name==="players") data=await erlc.getPlayers();
+      if (name==="queue") data=await erlc.getQueue();
+      if (name==="serverinfo") data=await erlc.getServerInfo();
+      if (name==="erlc-command") {
+        if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) return interaction.editReply("You need Manage Server to run ERLC commands.");
+        await erlc.runCommand(interaction.options.getString("command"));
+        return interaction.editReply("Command sent to the ERLC server.");
+      }
+      const text=JSON.stringify(data,null,2);
+      return interaction.editReply({embeds:[embed("ERLC "+name,text.length>3800?text.slice(0,3800):text)]});
+    }
+    if (name==="warn") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ModerateMembers)) return interaction.reply({content:"You need Moderate Members permission.",ephemeral:true});
+      const user=interaction.options.getUser("user"); const reason=interaction.options.getString("reason");
+      const id=db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);
+      await interaction.reply({content:"Warned "+user.tag+". Warning ID: #"+id});
+      await log(interaction.guild,"Member warned",user.tag+" was warned by "+interaction.user.tag+". Reason: "+reason,0xf1c40f);
+      return;
+    }
+    if (name==="warnings") {
+      const user=interaction.options.getUser("user"); const rows=db.getWarnings(interaction.guildId,user.id);
+      return interaction.reply({embeds:[embed("Warnings for "+user.tag,rows.length?rows.map(w=>"#"+w.id+" — "+w.reason+" (by <@"+w.moderator_id+">)").join("\n"):"No warnings found.")],ephemeral:true});
+    }
+    if (name==="clearwarnings") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ModerateMembers)) return interaction.reply({content:"You need Moderate Members permission.",ephemeral:true});
+      const user=interaction.options.getUser("user"); const count=db.clearWarnings(interaction.guildId,user.id);
+      await interaction.reply("Cleared "+count+" warning(s) for "+user.tag+".");
+      return log(interaction.guild,"Warnings cleared",interaction.user.tag+" cleared "+count+" warning(s) for "+user.tag);
+    }
+    if (["kick","ban","timeout"].includes(name)) {
+      const required=name==="ban"?PermissionFlagsBits.BanMembers:name==="kick"?PermissionFlagsBits.KickMembers:PermissionFlagsBits.ModerateMembers;
+      if (!interaction.memberPermissions.has(required)) return interaction.reply({content:"You do not have permission to do that.",ephemeral:true});
+      const user=interaction.options.getUser("user"); const reason=interaction.options.getString("reason")||"No reason provided";
+      const member=await interaction.guild.members.fetch(user.id).catch(()=>null);
+      if (!member) return interaction.reply({content:"That member is not in this server.",ephemeral:true});
+      if (!member.manageable) return interaction.reply({content:"I cannot moderate that member. Check my role position and permissions.",ephemeral:true});
+      if (name==="kick") await member.kick(reason);
+      if (name==="ban") await interaction.guild.members.ban(user,{reason});
+      if (name==="timeout") await member.timeout(interaction.options.getInteger("minutes")*60000,reason);
+      await interaction.reply(user.tag+" has been "+(name==="timeout"?"timed out":name+"ed")+". Reason: "+reason);
+      return log(interaction.guild,"Member "+name, user.tag+" was "+name+"ed by "+interaction.user.tag+". Reason: "+reason,0xe74c3c);
+    }
+    if (name==="purge") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageMessages)) return interaction.reply({content:"You need Manage Messages permission.",ephemeral:true});
+      const amount=interaction.options.getInteger("amount"); const deleted=await interaction.channel.bulkDelete(amount,true);
+      return interaction.reply({content:"Deleted "+deleted.size+" message(s).",ephemeral:true});
+    }
+    if (name==="lock"||name==="unlock") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageChannels)) return interaction.reply({content:"You need Manage Channels permission.",ephemeral:true});
+      await interaction.channel.permissionOverwrites.edit(interaction.guild.roles.everyone,{SendMessages:name==="unlock"?null:false});
+      return interaction.reply("Channel "+(name==="lock"?"locked":"unlocked")+".");
+    }
+    if (name==="slowmode") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageChannels)) return interaction.reply({content:"You need Manage Channels permission.",ephemeral:true});
+      await interaction.channel.setRateLimitPerUser(interaction.options.getInteger("seconds"));
+      return interaction.reply("Slowmode updated.");
+    }
+    if (name==="ticket") return createTicket(interaction);
+    if (name==="ticket-panel") {
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("ticket:open").setLabel("Open a ticket").setStyle(ButtonStyle.Primary));
+      return interaction.reply({embeds:[embed("Need support?","Press the button below to open a private support ticket.")],components:[row]});
+    }
+    if (name==="close") return closeTicket(interaction);
+    if (name==="suggestion-panel") return interaction.reply({embeds:[embed("Suggestions","Use /suggest to share an idea with the community. You can vote on suggestions using the buttons below each post.")]});
+    if (name==="suggest") {
+      const idea=interaction.options.getString("idea"); const id=db.addSuggestion(interaction.guildId,interaction.user.id,idea);
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("suggest:"+id+":up").setLabel("👍 0").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("suggest:"+id+":down").setLabel("👎 0").setStyle(ButtonStyle.Danger));
+      await interaction.reply({embeds:[embed("Suggestion #"+id,idea).setFooter({text:"Submitted by "+interaction.user.tag})],components:[row]});
+      const msg=await interaction.fetchReply(); db.setSuggestionMessage(id,msg.id);
+      return log(interaction.guild,"New suggestion","#"+id+" from "+interaction.user.tag+": "+idea);
+    }
+    if (name==="verify") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageRoles)) return interaction.reply({content:"You need Manage Roles permission.",ephemeral:true});
+      if (!config.verifiedRoleId) return interaction.reply({content:"Set VERIFIED_ROLE_ID in your environment first.",ephemeral:true});
+      const member=await interaction.guild.members.fetch(interaction.options.getUser("user").id);
+      await member.roles.add(config.verifiedRoleId);
+      return interaction.reply(member.user.tag+" has been verified.");
+    }
+    if (name==="verify-panel") {
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("verify:self").setLabel("Verify").setStyle(ButtonStyle.Success));
+      return interaction.reply({embeds:[embed("Server verification","Click below to receive the verified role and access the server.")],components:[row]});
+    }
+    if (name==="set-welcome"||name==="set-autorole"||name==="set-logs") {
+      const key=name==="set-welcome"?"welcome_channel":name==="set-autorole"?"auto_role":"log_channel";
+      const value=name==="set-autorole"?interaction.options.getRole("role").id:interaction.options.getChannel("channel").id;
+      db.setSetting(interaction.guildId,key,value);
+      return interaction.reply({content:"Saved "+key.replace("_"," ")+".",ephemeral:true});
+    }
+    if (name==="embed") {
+      const title=interaction.options.getString("title"), description=interaction.options.getString("description");
+      const raw=interaction.options.getString("color")||"#5865F2";
+      const color=/^#?[0-9a-fA-F]{6}$/.test(raw)?parseInt(raw.replace("#",""),16):BRAND;
+      return interaction.reply({embeds:[embed(title,description,color)]});
+    }
+    if (name==="apply") {
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("application:start").setLabel("Start application").setStyle(ButtonStyle.Primary));
+      return interaction.reply({content:"Open the staff application form below.",components:[row],ephemeral:true});
+    }
+    if (name==="application-panel") {
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("application:start").setLabel("Apply for staff").setStyle(ButtonStyle.Primary));
+      return interaction.reply({embeds:[embed("Staff applications","Interested in joining the team? Submit an application using the button below.")],components:[row]});
+    }
+    if (name==="application-review") {
+      if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({content:"You need Manage Server permission.",ephemeral:true});
+      const id=interaction.options.getInteger("id"), decision=interaction.options.getString("decision");
+      const app=db.reviewApplication(id,decision,interaction.user.id);
+      if (!app) return interaction.reply({content:"Application not found or already reviewed.",ephemeral:true});
+      const applicant=await interaction.client.users.fetch(app.user_id).catch(()=>null);
+      if (applicant) await applicant.send("Your staff application in "+interaction.guild.name+" has been "+decision+".").catch(()=>{});
+      return interaction.reply("Application #"+id+" marked "+decision+".");
+    }
+  } catch (error) {
+    console.error("Nexly command error:",error);
+    const message="Something went wrong: "+(error.message||"Unknown error");
+    if (interaction.deferred||interaction.replied) await interaction.followUp({content:message,ephemeral:true}).catch(()=>{});
+    else await interaction.reply({content:message,ephemeral:true}).catch(()=>{});
+  }
+}
+module.exports={commands,execute,log};
