@@ -125,10 +125,17 @@ module.exports = {
     (await collection("tickets")).insertOne({
       guild_id: g, user_id: u, channel_id: c, opened_at: now(), closed_at: null
     }),
-  closeTicket: async (c) =>
+  closeTicket: async (c, closedBy) =>
     (await collection("tickets")).updateOne(
-      { channel_id: c, closed_at: null }, { $set: { closed_at: now() } }
+      { channel_id: c, closed_at: null }, { $set: { closed_at: now(), closed_by: closedBy || null } }
     ).then((r) => r.modifiedCount),
+  getStaffStats: async (guildId, userId) => {
+    const [warnings, tickets] = await Promise.all([
+      (await collection("warnings")).countDocuments({ guild_id: guildId, moderator_id: userId }),
+      (await collection("tickets")).countDocuments({ guild_id: guildId, closed_by: userId })
+    ]);
+    return { warnings, tickets };
+  },
   addSuggestion: async (g, u, idea) => {
     const id = await nextId("suggestions");
     await (await collection("suggestions")).insertOne({
