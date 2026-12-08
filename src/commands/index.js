@@ -49,7 +49,7 @@ const commands = [
 
 const embed = (title, description, color=BRAND) => new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setTimestamp();
 async function log(guild, title, description, color=BRAND) {
-  const channelId = db.getSetting(guild.id,"log_channel") || config.logChannelId;
+  const channelId = await db.getSetting(guild.id,"log_channel") || config.logChannelId;
   if (!channelId) return;
   const channel = await guild.channels.fetch(channelId).catch(()=>null);
   if (channel && channel.isTextBased()) await channel.send({embeds:[embed(title,description,color)]}).catch(()=>{});
@@ -59,34 +59,34 @@ function staff(interaction) {
     (config.staffRoleId && interaction.member?.roles?.cache?.has(config.staffRoleId));
 }
 async function createTicket(interaction) {
-  const existing = db.getTicket(interaction.guildId,interaction.user.id);
+  const existing = await db.getTicket(interaction.guildId,interaction.user.id);
   if (existing) return interaction.reply({content:"You already have an open ticket: <#"+existing.channel_id+">",ephemeral:true});
   const channel = await interaction.guild.channels.create({
     name:"ticket-"+interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,16),
     type:ChannelType.GuildText,
-    parent:db.getSetting(interaction.guildId,"ticket_category") || config.ticketCategoryId || undefined,
+    parent:await db.getSetting(interaction.guildId,"ticket_category") || config.ticketCategoryId || undefined,
     permissionOverwrites:[
       {id:interaction.guild.roles.everyone.id,deny:[PermissionFlagsBits.ViewChannel]},
       {id:interaction.user.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.AttachFiles]},
       ...(config.staffRoleId ? [{id:config.staffRoleId,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory]}] : [])
     ]
   });
-  db.openTicket(interaction.guildId,interaction.user.id,channel.id);
+  await db.openTicket(interaction.guildId,interaction.user.id,channel.id);
   const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("ticket:close").setLabel("Close ticket").setStyle(ButtonStyle.Danger));
   await channel.send({content:"Welcome "+interaction.user+". Please explain how we can help. Staff will be with you shortly.",components:[row]});
   await interaction.reply({content:"Your ticket has been created: "+channel,ephemeral:true});
 }
 async function closeTicket(interaction) {
-  const ticket=db.getTicketByChannel(interaction.guildId,interaction.channelId);
+  const ticket=await db.getTicketByChannel(interaction.guildId,interaction.channelId);
   if (!ticket) return interaction.reply({content:"This channel is not an open Nexly ticket.",ephemeral:true});
   if (ticket.user_id!==interaction.user.id && !staff(interaction)) return interaction.reply({content:"Only the ticket opener or staff can close this ticket.",ephemeral:true});
-  db.closeTicket(interaction.channelId);
+  await db.closeTicket(interaction.channelId);
   await interaction.reply({content:"Ticket closed. This channel will be deleted in 5 seconds."});
   setTimeout(()=>interaction.channel.delete("Ticket closed").catch(()=>{}),5000);
 }
 async function finishGiveaway(client,giveaway) {
-  if (!db.endGiveaway(giveaway.id)) return false;
-  const entrants=db.getGiveawayEntries(giveaway.id), pool=[...entrants], winners=[];
+  if (!await db.endGiveaway(giveaway.id)) return false;
+  const entrants=await db.getGiveawayEntries(giveaway.id), pool=[...entrants], winners=[];
   while(pool.length && winners.length<giveaway.winner_count) winners.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
   const channel=await client.channels.fetch(giveaway.channel_id).catch(()=>null);
   if(channel) {
@@ -101,8 +101,8 @@ async function finishGiveaway(client,giveaway) {
   }
   return true;
 }
-async function processExpiredGiveaways(client) {
-  for(const giveaway of db.getExpiredGiveaways(Math.floor(Date.now()/1000))) await finishGiveaway(client,giveaway);
+async async function processExpiredGiveaways(client) {
+  for(const giveaway of await db.getExpiredGiveaways(Math.floor(Date.now()/1000))) await finishGiveaway(client,giveaway);
 }
 async function execute(interaction) {
   try {
@@ -118,15 +118,15 @@ async function execute(interaction) {
         return interaction.showModal(modal);
       }
       if (interaction.customId.startsWith("session:join:")) {
-        const id=Number(interaction.customId.split(":")[2]), session=db.getSession(id);
+        const id=Number(interaction.customId.split(":")[2]), session=await db.getSession(id);
         if(!session || session.status!=="open") return interaction.reply({content:"This session is no longer open.",ephemeral:true});
-        if(!db.joinSession(id,interaction.user.id)) return interaction.reply({content:"You have already joined this session.",ephemeral:true});
+        if(!await db.joinSession(id,interaction.user.id)) return interaction.reply({content:"You have already joined this session.",ephemeral:true});
         return interaction.reply({content:"You're on the attendee list for **"+session.title+"**.",ephemeral:true});
       }
       if (interaction.customId.startsWith("giveaway:enter:")) {
-        const id=Number(interaction.customId.split(":")[2]), giveaway=db.getGiveaway(id);
+        const id=Number(interaction.customId.split(":")[2]), giveaway=await db.getGiveaway(id);
         if(!giveaway || giveaway.status!=="open" || giveaway.ends_at<=Math.floor(Date.now()/1000)) return interaction.reply({content:"This giveaway has ended.",ephemeral:true});
-        if(!db.joinGiveaway(id,interaction.user.id)) return interaction.reply({content:"You have already entered this giveaway.",ephemeral:true});
+        if(!await db.joinGiveaway(id,interaction.user.id)) return interaction.reply({content:"You have already entered this giveaway.",ephemeral:true});
         return interaction.reply({content:"You're entered in giveaway #"+id+"! Good luck.",ephemeral:true});
       }
       if (interaction.customId==="ticket:close") return closeTicket(interaction);
@@ -139,7 +139,7 @@ async function execute(interaction) {
       }
       if (interaction.customId.startsWith("suggest:")) {
         const parts=interaction.customId.split(":"); const id=Number(parts[1]); const vote=parts[2];
-        if (!db.voteSuggestion(id,interaction.user.id,vote)) return interaction.reply({content:"You have already voted on this suggestion.",ephemeral:true});
+        if (!await db.voteSuggestion(id,interaction.user.id,vote)) return interaction.reply({content:"You have already voted on this suggestion.",ephemeral:true});
         return interaction.reply({content:"Your vote has been counted.",ephemeral:true});
       }
       if (interaction.customId==="application:start") {
@@ -154,15 +154,15 @@ async function execute(interaction) {
     }
     if (interaction.isModalSubmit() && interaction.customId==="session:create") {
       const title=interaction.fields.getTextInputValue("title"), time=interaction.fields.getTextInputValue("time"), details=interaction.fields.getTextInputValue("details")||"No extra details provided.";
-      const id=db.addSession(interaction.guildId,interaction.channelId,interaction.user.id,title,time,details);
+      const id=await db.addSession(interaction.guildId,interaction.channelId,interaction.user.id,title,time,details);
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("session:join:"+id).setLabel("Join session").setStyle(ButtonStyle.Success));
       const message=await interaction.channel.send({embeds:[embed("📅 "+title,"**Session ID:** #"+id+"\\n**Host:** "+interaction.user+"\\n**Starts:** "+time+"\\n\\n"+details)],components:[row]});
-      db.setSessionMessage(id,message.id);
+      await db.setSessionMessage(id,message.id);
       return interaction.reply({content:"Your session has been posted. Session ID: #"+id,ephemeral:true});
     }
     if (interaction.isModalSubmit() && interaction.customId==="application:submit") {
-      const id=db.addApplication(interaction.guildId,interaction.user.id,interaction.fields.getTextInputValue("age"),interaction.fields.getTextInputValue("experience"),interaction.fields.getTextInputValue("why"));
-      const channelId=db.getSetting(interaction.guildId,"log_channel")||config.logChannelId;
+      const id=await db.addApplication(interaction.guildId,interaction.user.id,interaction.fields.getTextInputValue("age"),interaction.fields.getTextInputValue("experience"),interaction.fields.getTextInputValue("why"));
+      const channelId=await db.getSetting(interaction.guildId,"log_channel")||config.logChannelId;
       const channel=channelId?await interaction.guild.channels.fetch(channelId).catch(()=>null):null;
       if (channel) await channel.send({embeds:[embed("Staff application #"+id,"Applicant: "+interaction.user+" ("+interaction.user.id+")\n**Age:** "+interaction.fields.getTextInputValue("age")+"\n**Experience:** "+interaction.fields.getTextInputValue("experience")+"\n**Why Nexly:** "+interaction.fields.getTextInputValue("why"))]});
       return interaction.reply({content:"Your application has been submitted. Reference: #"+id,ephemeral:true});
@@ -174,24 +174,24 @@ async function execute(interaction) {
       return interaction.reply({embeds:[embed("ERLC Session Hosting","Organising a patrol, public session or event? Click below to publish a session with its start time and details.")],components:[row]});
     }
     if (name==="session-end") {
-      const id=interaction.options.getInteger("id"), session=db.getSession(id);
+      const id=interaction.options.getInteger("id"), session=await db.getSession(id);
       if(!session || session.guild_id!==interaction.guildId || session.status!=="open") return interaction.reply({content:"Open session not found.",ephemeral:true});
       if(session.host_id!==interaction.user.id && !staff(interaction)) return interaction.reply({content:"Only the host or staff can end this session.",ephemeral:true});
-      db.endSession(id);
+      await db.endSession(id);
       const channel=await interaction.guild.channels.fetch(session.channel_id).catch(()=>null);
       if(channel) { const msg=await channel.messages.fetch(session.message_id).catch(()=>null); if(msg) await msg.edit({embeds:[embed("Session ended: "+session.title,"Hosted by <@"+session.host_id+">\\nThis session has now ended.")],components:[]}).catch(()=>{}); }
       return interaction.reply({content:"Session #"+id+" has been ended.",ephemeral:true});
     }
     if (name==="giveaway") {
       const prize=interaction.options.getString("prize"), minutes=interaction.options.getInteger("minutes"), winners=interaction.options.getInteger("winners");
-      const ends=Math.floor(Date.now()/1000)+minutes*60, id=db.addGiveaway(interaction.guildId,interaction.channelId,interaction.user.id,prize,ends,winners);
+      const ends=Math.floor(Date.now()/1000)+minutes*60, id=await db.addGiveaway(interaction.guildId,interaction.channelId,interaction.user.id,prize,ends,winners);
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("giveaway:enter:"+id).setLabel("🎉 Enter giveaway").setStyle(ButtonStyle.Success));
       await interaction.reply({embeds:[embed("🎉 Giveaway #"+id,"**Prize:** "+prize+"\\n**Hosted by:** "+interaction.user+"\\n**Winners:** "+winners+"\\n**Ends:** <t:"+ends+":R>\\n\\nPress the button to enter. One entry per member.")],components:[row]});
-      const message=await interaction.fetchReply(); db.setGiveawayMessage(id,message.id);
+      const message=await interaction.fetchReply(); await db.setGiveawayMessage(id,message.id);
       return;
     }
     if (name==="giveaway-end") {
-      const id=interaction.options.getInteger("id"), giveaway=db.getGiveaway(id);
+      const id=interaction.options.getInteger("id"), giveaway=await db.getGiveaway(id);
       if(!giveaway || giveaway.guild_id!==interaction.guildId || giveaway.status!=="open") return interaction.reply({content:"Open giveaway not found.",ephemeral:true});
       await interaction.deferReply({ephemeral:true});
       await finishGiveaway(interaction.client,giveaway);
@@ -199,7 +199,7 @@ async function execute(interaction) {
     }
     if (name==="ping") return interaction.reply({content:"Pong! "+interaction.client.ws.ping+"ms",ephemeral:true});
     if (name==="help") return interaction.reply({embeds:[embed("Nexly commands","**ERLC**\n/status · /players · /queue · /serverinfo · /erlc-command\n\n**Moderation**\n/warn · /warnings · /clearwarnings · /kick · /ban · /timeout · /purge · /lock · /unlock · /slowmode\n\n**Community**\n/ticket · /ticket-panel · /close · /suggest · /suggestion-panel · /verify · /verify-panel · /apply · /application-panel · /application-review\n\n**Sessions & giveaways**\n/session-panel · /session-end · /giveaway · /giveaway-end\n\n**Server setup**\n/set-welcome · /set-autorole · /set-logs · /embed\n\nUse /help any time to see this list.")],ephemeral:true});
-    if (name==="botinfo") return interaction.reply({embeds:[embed("Nexly","An ERLC community management bot.\nBuilt with Discord.js and SQLite.\nVersion 1.1.0")] ,ephemeral:true});
+    if (name==="botinfo") return interaction.reply({embeds:[embed("Nexly","An ERLC community management bot.\nBuilt with Discord.js and MongoDB.\nVersion 1.1.0")] ,ephemeral:true});
     if (["status","players","queue","serverinfo","erlc-command"].includes(name)) {
       await interaction.deferReply({ephemeral:name==="erlc-command"});
       let data;
@@ -218,18 +218,18 @@ async function execute(interaction) {
     if (name==="warn") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ModerateMembers)) return interaction.reply({content:"You need Moderate Members permission.",ephemeral:true});
       const user=interaction.options.getUser("user"); const reason=interaction.options.getString("reason");
-      const id=db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);
+      const id=await db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);
       await interaction.reply({content:"Warned "+user.tag+". Warning ID: #"+id});
       await log(interaction.guild,"Member warned",user.tag+" was warned by "+interaction.user.tag+". Reason: "+reason,0xf1c40f);
       return;
     }
     if (name==="warnings") {
-      const user=interaction.options.getUser("user"); const rows=db.getWarnings(interaction.guildId,user.id);
+      const user=interaction.options.getUser("user"); const rows=await db.getWarnings(interaction.guildId,user.id);
       return interaction.reply({embeds:[embed("Warnings for "+user.tag,rows.length?rows.map(w=>"#"+w.id+" — "+w.reason+" (by <@"+w.moderator_id+">)").join("\n"):"No warnings found.")],ephemeral:true});
     }
     if (name==="clearwarnings") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ModerateMembers)) return interaction.reply({content:"You need Moderate Members permission.",ephemeral:true});
-      const user=interaction.options.getUser("user"); const count=db.clearWarnings(interaction.guildId,user.id);
+      const user=interaction.options.getUser("user"); const count=await db.clearWarnings(interaction.guildId,user.id);
       await interaction.reply("Cleared "+count+" warning(s) for "+user.tag+".");
       return log(interaction.guild,"Warnings cleared",interaction.user.tag+" cleared "+count+" warning(s) for "+user.tag);
     }
@@ -269,10 +269,10 @@ async function execute(interaction) {
     if (name==="close") return closeTicket(interaction);
     if (name==="suggestion-panel") return interaction.reply({embeds:[embed("Suggestions","Use /suggest to share an idea with the community. You can vote on suggestions using the buttons below each post.")]});
     if (name==="suggest") {
-      const idea=interaction.options.getString("idea"); const id=db.addSuggestion(interaction.guildId,interaction.user.id,idea);
+      const idea=interaction.options.getString("idea"); const id=await db.addSuggestion(interaction.guildId,interaction.user.id,idea);
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("suggest:"+id+":up").setLabel("👍 0").setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId("suggest:"+id+":down").setLabel("👎 0").setStyle(ButtonStyle.Danger));
       await interaction.reply({embeds:[embed("Suggestion #"+id,idea).setFooter({text:"Submitted by "+interaction.user.tag})],components:[row]});
-      const msg=await interaction.fetchReply(); db.setSuggestionMessage(id,msg.id);
+      const msg=await interaction.fetchReply(); await db.setSuggestionMessage(id,msg.id);
       return log(interaction.guild,"New suggestion","#"+id+" from "+interaction.user.tag+": "+idea);
     }
     if (name==="verify") {
@@ -289,7 +289,7 @@ async function execute(interaction) {
     if (name==="set-welcome"||name==="set-autorole"||name==="set-logs") {
       const key=name==="set-welcome"?"welcome_channel":name==="set-autorole"?"auto_role":"log_channel";
       const value=name==="set-autorole"?interaction.options.getRole("role").id:interaction.options.getChannel("channel").id;
-      db.setSetting(interaction.guildId,key,value);
+      await db.setSetting(interaction.guildId,key,value);
       return interaction.reply({content:"Saved "+key.replace("_"," ")+".",ephemeral:true});
     }
     if (name==="embed") {
@@ -309,7 +309,7 @@ async function execute(interaction) {
     if (name==="application-review") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({content:"You need Manage Server permission.",ephemeral:true});
       const id=interaction.options.getInteger("id"), decision=interaction.options.getString("decision");
-      const app=db.reviewApplication(id,decision,interaction.user.id);
+      const app=await db.reviewApplication(id,decision,interaction.user.id);
       if (!app) return interaction.reply({content:"Application not found or already reviewed.",ephemeral:true});
       const applicant=await interaction.client.users.fetch(app.user_id).catch(()=>null);
       if (applicant) await applicant.send("Your staff application in "+interaction.guild.name+" has been "+decision+".").catch(()=>{});
