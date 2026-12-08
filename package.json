@@ -9,10 +9,12 @@
     "deploy:commands": "node src/deploy-commands.js",
     "check": "node --check src/index.js && node --check src/config.js && node --check src/db.js && node --check src/events.js && node --check src/commands/index.js && node --check src/services/erlc.js && node --check src/deploy-commands.js"
   },
-  "engines": { "node": ">=20.0.0" },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "dependencies": {
-    "better-sqlite3": "^11.8.1",
     "discord.js": "^14.19.3",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "mongodb": "^6.13.0"
   }
 }
