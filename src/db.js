@@ -128,7 +128,6 @@ module.exports = {
   closeTicket: async (c, closedBy) => {
     const tickets=await collection("tickets"), ticket=await tickets.findOne({channel_id:c,closed_at:null});
     const result=await tickets.updateOne({channel_id:c,closed_at:null},{$set:{closed_at:now(),closed_by:closedBy||null}});
-    if(result.modifiedCount && ticket && closedBy) await module.exports.addStaffActivity(ticket.guild_id,closedBy,"Closed support ticket",ticket.user_id,null,"ticket");
     return result.modifiedCount;
   },
   getStaffStats: async (guildId, userId) => {
