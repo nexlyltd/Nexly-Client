@@ -9,7 +9,7 @@ const {
 
 const config = require("./config");
 const db = require("./db");
-const { commands, execute, processExpiredGiveaways } = require("./commands");
+const { commands, execute, processExpiredGiveaways, updateServerStatsPanels } = require("./commands");
 const { attachEvents } = require("./events");
 
 const client = new Client({
@@ -55,6 +55,11 @@ client.once(Events.ClientReady, (readyClient) => {
       console.error("Giveaway check failed:", error);
     });
   }, 30000);
+
+  updateServerStatsPanels(client).catch((error) => console.error("Initial live stats refresh failed:", error));
+  setInterval(() => {
+    updateServerStatsPanels(client).catch((error) => console.error("Live stats refresh failed:", error));
+  }, 60000);
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
