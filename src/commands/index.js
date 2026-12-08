@@ -148,7 +148,8 @@ async function closeTicket(interaction) {
       await archive.send({embeds:[embed("Ticket transcript","**Channel:** #"+interaction.channel.name+"\n**Opened by:** <@"+ticket.user_id+">\n**Closed by:** "+interaction.user+"\n**Messages:** "+collected.length,0x8b5cf6)],files:[file]}).catch(error=>console.error("Transcript archive failed:",error));
     }
   }
-  await db.closeTicket(interaction.channelId,interaction.user.id);\n  await recordStaffActivity(interaction,"Closed support ticket",ticket.user_id,null,"ticket");
+  await db.closeTicket(interaction.channelId,interaction.user.id);
+  await recordStaffActivity(interaction,"Closed support ticket",ticket.user_id,null,"ticket");
   await interaction.editReply("Ticket closed. A transcript has been archived when a transcript channel is configured. This channel will be deleted in 5 seconds.");
   setTimeout(()=>interaction.channel.delete("Ticket closed").catch(()=>{}),5000);
 }
@@ -251,7 +252,8 @@ async function execute(interaction) {
         const [, , decision, rawId] = interaction.customId.split(":");
         const id=Number(rawId);
         if (!Number.isSafeInteger(id) || !["accepted","rejected"].includes(decision)) return interaction.reply({content:"This review button is invalid.",ephemeral:true});
-        const app=await db.reviewApplication(id,interaction.guildId,decision,interaction.user.id);\n        await recordStaffActivity(interaction,"Reviewed staff application", "Application #"+id,decision,"application");
+        const app=await db.reviewApplication(id,interaction.guildId,decision,interaction.user.id);
+        await recordStaffActivity(interaction,"Reviewed staff application", "Application #"+id,decision,"application");
         if (!app) return interaction.reply({content:"This application has already been reviewed or could not be found.",ephemeral:true});
         const label=decision==="accepted"?"ACCEPTED":"DENIED";
         const reviewed=EmbedBuilder.from(interaction.message.embeds[0]).setColor(decision==="accepted"?0x2ecc71:0xe74c3c)
@@ -318,7 +320,8 @@ async function execute(interaction) {
       const id=interaction.options.getInteger("id"), session=await db.getSession(id);
       if(!session || session.guild_id!==interaction.guildId || session.status!=="open") return interaction.reply({content:"Open session not found.",ephemeral:true});
       if(session.host_id!==interaction.user.id && !staff(interaction)) return interaction.reply({content:"Only the host or staff can end this session.",ephemeral:true});
-      await db.endSession(id,interaction.user.id);\n      await recordStaffActivity(interaction,"Ended hosted session",session.title,null,"session");
+      await db.endSession(id,interaction.user.id);
+      await recordStaffActivity(interaction,"Ended hosted session",session.title,null,"session");
       const channel=await interaction.guild.channels.fetch(session.channel_id).catch(()=>null);
       if(channel) { const msg=await channel.messages.fetch(session.message_id).catch(()=>null); if(msg) await msg.edit({embeds:[embed("Session ended: "+session.title,"Hosted by <@"+session.host_id+">\\nThis session has now ended.")],components:[]}).catch(()=>{}); }
       return interaction.reply({content:"Session #"+id+" has been ended.",ephemeral:true});
@@ -360,7 +363,8 @@ async function execute(interaction) {
     if (name==="warn") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ModerateMembers)) return interaction.reply({content:"You need Moderate Members permission.",ephemeral:true});
       const user=interaction.options.getUser("user"); const reason=interaction.options.getString("reason");
-      const id=await db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);\n      await recordStaffActivity(interaction,"Issued warning",user.tag,reason,"moderation");
+      const id=await db.addWarning(interaction.guildId,user.id,interaction.user.id,reason);
+      await recordStaffActivity(interaction,"Issued warning",user.tag,reason,"moderation");
       await interaction.reply({content:"Warned "+user.tag+". Warning ID: #"+id});
       await log(interaction.guild,"Member warned",user.tag+" was warned by "+interaction.user.tag+". Reason: "+reason,0xf1c40f);
       return;
@@ -530,7 +534,8 @@ async function execute(interaction) {
     if (name==="application-review") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({content:"You need Manage Server permission.",ephemeral:true});
       const id=interaction.options.getInteger("id"), decision=interaction.options.getString("decision");
-      const app=await db.reviewApplication(id,interaction.guildId,decision,interaction.user.id);\n      await recordStaffActivity(interaction,"Reviewed staff application","Application #"+id,decision,"application");
+      const app=await db.reviewApplication(id,interaction.guildId,decision,interaction.user.id);
+      await recordStaffActivity(interaction,"Reviewed staff application","Application #"+id,decision,"application");
       if (!app) return interaction.reply({content:"Application not found or already reviewed.",ephemeral:true});
       const applicant=await interaction.client.users.fetch(app.user_id).catch(()=>null);
       if (applicant) await applicant.send("Your staff application in "+interaction.guild.name+" has been "+decision+".").catch(()=>{});
