@@ -1,61 +1,39 @@
 # Nexly — ERLC Discord Bot
 
-Nexly is an ERLC-focused Discord bot starter built with Discord.js v14, Node.js 20+, and SQLite. It is an original implementation inspired by modern ERLC community bots; it does not copy Melonly's code, branding, or private systems.
+Nexly is an original ERLC community Discord bot built with Node.js 20+, Discord.js v14 and SQLite. It is inspired by modern ERLC community bots; it does not copy Melonly's code, branding or private systems.
 
 ## Features
-
-- ERLC API: server status, players, queue, server information and server commands
-- Moderation: warnings, warning lookup/clearing, kick and ban
-- Tickets: private ticket channel creation and closing
-- Suggestions and staff-controlled verification
-- SQLite warning persistence and optional moderation/suggestion log channel
-- Slash-command deployment script and Railway start configuration
+- ERLC integration: server status, player list, queue, server information and server command execution.
+- Moderation: warn, warning history, clear warnings, kick, ban, timeout, purge, lock/unlock and slowmode.
+- Tickets: private ticket creation, panels and close controls.
+- Suggestions: submit ideas and allow one recorded vote per member.
+- Verification: staff verification and self-verification panel.
+- Community automation: welcome messages, auto roles and member join/leave logs.
+- Staff applications: modal form, staff inbox via configured log channel and accept/reject review.
+- Utilities: help, ping, bot info and custom embeds.
+- SQLite persistence for warnings, settings, tickets, suggestions, votes and applications.
 
 ## Setup
+1. Create a Discord application and bot in the Discord Developer Portal.
+2. Invite it with bot and applications.commands scopes. Enable the Server Members Intent in the Developer Portal for welcome and auto-role features.
+3. Install Node.js 20+ and run npm install.
+4. Copy .env.example to .env and fill in the values.
+5. Run npm run deploy:commands, then npm start.
 
-1. Install Node.js 20 or newer.
-2. Run `npm install`.
-3. Copy `.env.example` to `.env` and fill in the values.
-4. Create a Discord application and bot in the [Developer Portal](https://discord.com/developers/applications).
-5. Invite it with the `bot` and `applications.commands` scopes. Give it only the permissions it needs: View Channels, Send Messages, Embed Links, Read Message History, Manage Channels, Kick Members, Ban Members and Manage Roles.
-6. Run `npm run deploy:commands` to register slash commands, then `npm start`.
+Set DISCORD_GUILD_ID for quick test-server command registration. Remove it for global registration.
 
-For fast testing, set `DISCORD_GUILD_ID` to your test server ID. Remove it for global command registration (global commands can take time to appear).
-
-## Environment variables
-
-- `DISCORD_TOKEN`: bot token
-- `DISCORD_CLIENT_ID`: application ID
-- `DISCORD_GUILD_ID`: optional test server ID
-- `ERLC_API_KEY`: ERLC private server API key
-- `LOG_CHANNEL_ID`: optional channel for moderation logs and suggestions
-- `TICKET_CATEGORY_ID`: optional category for ticket channels
-- `STAFF_ROLE_ID`: optional staff role allowed to view/close tickets
-- `VERIFIED_ROLE_ID`: role assigned by `/verify`
-- `DATABASE_PATH`: optional SQLite file path
+## Environment
+DISCORD_TOKEN and DISCORD_CLIENT_ID are required. Configure DISCORD_GUILD_ID, ERLC_API_KEY, LOG_CHANNEL_ID, TICKET_CATEGORY_ID, STAFF_ROLE_ID, VERIFIED_ROLE_ID, WELCOME_CHANNEL_ID and DATABASE_PATH as needed. Guild-specific welcome, auto-role and log channels can be set using the setup commands.
 
 ## Commands
+ERLC: /status, /players, /queue, /serverinfo, /erlc-command
+Moderation: /warn, /warnings, /clearwarnings, /kick, /ban, /timeout, /purge, /lock, /unlock, /slowmode
+Community: /ticket, /ticket-panel, /close, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review
+Setup: /set-welcome, /set-autorole, /set-logs, /embed
+Utility: /help, /ping, /botinfo
 
-**ERLC:** `/status`, `/players`, `/queue`, `/serverinfo`, `/erlc-command`
+## Permissions and limitations
+Give Nexly only the permissions it needs. Enable the Server Members Intent, keep Nexly's role above roles it assigns or moderates, and set STAFF_ROLE_ID. Staff applications are delivered to the configured log channel; use a private staff channel for that purpose. ERLC API availability, response fields, permissions and rate limits are controlled by the ERLC API.
 
-**Moderation:** `/warn`, `/warnings`, `/clearwarnings`, `/kick`, `/ban`
-
-**Community:** `/ticket`, `/close`, `/suggest`, `/verify`
-
-**Utility:** `/ping`, `/help`, `/botinfo`
-
-## Railway deployment
-
-Connect this GitHub repository to Railway, set the environment variables in Railway's Variables panel, and deploy. Railway uses `npm start`. Configure a persistent volume and set `DATABASE_PATH` to a path on that volume if warning data must survive redeployments.
-
-## ERLC API
-
-The client calls `https://api.policeroleplay.community/v1` and sends the key in the `Server-Key` header. ERLC controls API availability, response fields and permitted server commands. Nexly reports API errors rather than inventing data.
-
-## Security
-
-Never commit `.env` or share your bot/API tokens. The ERLC command is restricted to members with Manage Server permission. Moderation commands use Discord permission checks and the bot's role hierarchy still applies.
-
-## License
-
-MIT.
+## Railway
+Connect this repository to Railway, add environment variables in the Railway Variables panel and deploy. Railway runs npm start. Attach a persistent volume and set DATABASE_PATH to a file on that volume if SQLite data must survive redeployments. Never commit .env or share bot/API tokens.
