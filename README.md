@@ -43,8 +43,8 @@ Guild-specific welcome, auto-role and log channels can also be set using the set
 
 ## Commands
 ERLC: /status, /players, /queue, /serverinfo, /erlc-command
-Moderation: /warn, /warnings, /clearwarnings, /kick, /ban, /timeout, /purge, /lock, /unlock, /slowmode
-Community: /ticket, /ticket-panel, /close, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review
+Moderation: /warn, /warnings, /clearwarnings, /kick, /ban, /timeout, /purge, /lock, /unlock, /slowmode, /memberinfo
+Community: /ticket, /ticket-panel, /close, /suggest, /suggestion-panel, /verify, /verify-panel, /apply, /application-panel, /application-review, /set-applications
 Sessions & giveaways: /session-panel, /session-end, /giveaway, /giveaway-end
 Setup: /set-welcome, /set-autorole, /set-logs, /embed
 Utility: /help, /ping, /botinfo
