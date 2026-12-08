@@ -7,6 +7,10 @@ on:
 jobs:
   syntax:
     runs-on: ubuntu-latest
+    env:
+      DISCORD_TOKEN: ci-placeholder-token
+      DISCORD_CLIENT_ID: "123456789012345678"
+      MONGODB_URI: mongodb://127.0.0.1:27017/nexly
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,3 +19,17 @@ jobs:
           cache: npm
       - run: npm install
       - run: npm run check
+      - name: Validate slash command definitions
+        run: |
+          node - <<'NODE'
+          const { commands } = require("./src/commands");
+          const definitions = commands.map((command) => command.toJSON());
+          const names = definitions.map((command) => command.name);
+          if (definitions.length === 0 || definitions.length > 100) {
+            throw new Error("Discord requires between 1 and 100 slash commands.");
+          }
+          if (new Set(names).size !== names.length) {
+            throw new Error("Duplicate slash command names found.");
+          }
+          console.log("Validated " + definitions.length + " slash commands.");
+          NODE
