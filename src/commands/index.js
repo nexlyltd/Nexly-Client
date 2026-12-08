@@ -37,6 +37,8 @@ const commands = [
   new SlashCommandBuilder().setName("set-welcome").setDescription("Set the welcome channel").addChannelOption(o=>o.setName("channel").setDescription("Welcome channel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName("set-autorole").setDescription("Set the role given to new members").addRoleOption(o=>o.setName("role").setDescription("Auto role").setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
   new SlashCommandBuilder().setName("set-logs").setDescription("Set the moderation log channel").addChannelOption(o=>o.setName("channel").setDescription("Log channel").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("set-applications").setDescription("Choose where staff applications are sent").addChannelOption(o=>o.setName("channel").setDescription("Private staff application inbox").addChannelTypes(ChannelType.GuildText).setRequired(true)).setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+  new SlashCommandBuilder().setName("memberinfo").setDescription("View information about a server member").addUserOption(o=>o.setName("user").setDescription("Member to inspect").setRequired(true)),
   new SlashCommandBuilder().setName("embed").setDescription("Create a custom embed").addStringOption(o=>o.setName("title").setDescription("Embed title").setRequired(true)).addStringOption(o=>o.setName("description").setDescription("Embed text").setRequired(true)).addStringOption(o=>o.setName("color").setDescription("Hex colour, e.g. #5865F2").setRequired(false)).setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
   new SlashCommandBuilder().setName("apply").setDescription("Open the staff application form"),
   new SlashCommandBuilder().setName("application-panel").setDescription("Post the staff application panel").setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
@@ -48,6 +50,21 @@ const commands = [
 ].map(c=>c);
 
 const embed = (title, description, color=BRAND) => new EmbedBuilder().setColor(color).setTitle(title).setDescription(description).setTimestamp();
+function giveawayPanel(giveaway, host, entries=0, ended=false, resultText=null) {
+  return new EmbedBuilder()
+    .setColor(ended ? 0x747f8d : 0x8b5cf6)
+    .setAuthor({name:"NEXLY • COMMUNITY GIVEAWAY"})
+    .setTitle(ended ? "Giveaway completed" : "🎉 "+giveaway.prize)
+    .setDescription(ended ? "This giveaway has finished. Thank you to everyone who entered!" : "Enter below for your chance to win. Good luck!")
+    .addFields(
+      {name:"Hosted by",value:host?String(host):"<@"+giveaway.host_id+">",inline:true},
+      {name:"Winner slots",value:String(giveaway.winner_count),inline:true},
+      {name:"Entries",value:String(entries),inline:true},
+      {name:ended?"Result":"Time remaining",value:ended?(resultText||"No valid entries"):"<t:"+giveaway.ends_at+":R>",inline:false}
+    )
+    .setFooter({text:"Nexly Giveaways • Giveaway #"+giveaway.id})
+    .setTimestamp();
+}
 async function log(guild, title, description, color=BRAND) {
   const channelId = await db.getSetting(guild.id,"log_channel") || config.logChannelId;
   if (!channelId) return;
@@ -94,7 +111,7 @@ async function finishGiveaway(client,giveaway) {
     if(message) {
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("giveaway:ended:"+giveaway.id).setLabel("Giveaway ended").setStyle(ButtonStyle.Secondary).setDisabled(true));
       const result=winners.length?winners.map(id=>"<@"+id+">").join(", "):"No valid entries";
-      await message.edit({embeds:[embed("🎉 Giveaway ended","**Prize:** "+giveaway.prize+"\\n**Winner(s):** "+result+"\\n**Entries:** "+entrants.length)],components:[row]}).catch(()=>{});
+      await message.edit({embeds:[giveawayPanel(giveaway,null,entrants.length,true,result)],components:[row]}).catch(()=>{});
       if(winners.length) await channel.send("Congratulations "+result+"! You won **"+giveaway.prize+"** (giveaway #"+giveaway.id+").").catch(()=>{});
       else await channel.send("Giveaway #"+giveaway.id+" ended with no entries.").catch(()=>{});
     }
@@ -142,6 +159,24 @@ async function execute(interaction) {
         if (!await db.voteSuggestion(id,interaction.user.id,vote)) return interaction.reply({content:"You have already voted on this suggestion.",ephemeral:true});
         return interaction.reply({content:"Your vote has been counted.",ephemeral:true});
       }
+      if (interaction.customId.startsWith("application:review:")) {
+        if (!staff(interaction)) return interaction.reply({content:"Only authorised staff can review applications.",ephemeral:true});
+        const [, , decision, rawId] = interaction.customId.split(":");
+        const id=Number(rawId);
+        if (!Number.isSafeInteger(id) || !["accepted","rejected"].includes(decision)) return interaction.reply({content:"This review button is invalid.",ephemeral:true});
+        const app=await db.reviewApplication(id,interaction.guildId,decision,interaction.user.id);
+        if (!app) return interaction.reply({content:"This application has already been reviewed or could not be found.",ephemeral:true});
+        const label=decision==="accepted"?"ACCEPTED":"DENIED";
+        const reviewed=EmbedBuilder.from(interaction.message.embeds[0]).setColor(decision==="accepted"?0x2ecc71:0xe74c3c)
+          .addFields({name:"Decision",value:label+" by "+interaction.user.tag})
+          .setFooter({text:"Application #"+id+" • Reviewed"});
+        await interaction.message.edit({embeds:[reviewed],components:[new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId("application:reviewed:"+id).setLabel(label).setStyle(decision==="accepted"?ButtonStyle.Success:ButtonStyle.Danger).setDisabled(true)
+        )]});
+        const applicant=await interaction.client.users.fetch(app.user_id).catch(()=>null);
+        if(applicant) await applicant.send("Your staff application in **"+interaction.guild.name+"** has been **"+label.toLowerCase()+"**.").catch(()=>{});
+        return interaction.reply({content:"Application #"+id+" "+label.toLowerCase()+".",ephemeral:true});
+      }
       if (interaction.customId==="application:start") {
         const modal=new ModalBuilder().setCustomId("application:submit").setTitle("Nexly Staff Application");
         modal.addComponents(
@@ -161,11 +196,30 @@ async function execute(interaction) {
       return interaction.reply({content:"Your session has been posted. Session ID: #"+id,ephemeral:true});
     }
     if (interaction.isModalSubmit() && interaction.customId==="application:submit") {
-      const id=await db.addApplication(interaction.guildId,interaction.user.id,interaction.fields.getTextInputValue("age"),interaction.fields.getTextInputValue("experience"),interaction.fields.getTextInputValue("why"));
-      const channelId=await db.getSetting(interaction.guildId,"log_channel")||config.logChannelId;
+      const age=interaction.fields.getTextInputValue("age");
+      const experience=interaction.fields.getTextInputValue("experience");
+      const why=interaction.fields.getTextInputValue("why");
+      const id=await db.addApplication(interaction.guildId,interaction.user.id,age,experience,why);
+      const channelId=await db.getSetting(interaction.guildId,"application_channel")||config.applicationChannelId;
       const channel=channelId?await interaction.guild.channels.fetch(channelId).catch(()=>null):null;
-      if (channel) await channel.send({embeds:[embed("Staff application #"+id,"Applicant: "+interaction.user+" ("+interaction.user.id+")\n**Age:** "+interaction.fields.getTextInputValue("age")+"\n**Experience:** "+interaction.fields.getTextInputValue("experience")+"\n**Why Nexly:** "+interaction.fields.getTextInputValue("why"))]});
-      return interaction.reply({content:"Your application has been submitted. Reference: #"+id,ephemeral:true});
+      if(!channel || !channel.isTextBased()) return interaction.reply({content:"Your application was saved, but the staff inbox is not configured. Ask an administrator to run /set-applications.",ephemeral:true});
+      const card=new EmbedBuilder().setColor(0xf0b44d).setAuthor({name:"NEXLY • STAFF RECRUITMENT"})
+        .setTitle("New staff application • #"+id)
+        .setDescription("A new application has been submitted and is awaiting review.")
+        .addFields(
+          {name:"Applicant",value:interaction.user.tag+" ("+interaction.user+")"},
+          {name:"Age",value:age,inline:true},
+          {name:"Previous experience",value:experience.slice(0,1024)},
+          {name:"Why Nexly?",value:why.slice(0,1024)},
+          {name:"Status",value:"PENDING REVIEW",inline:true}
+        ).setThumbnail(interaction.user.displayAvatarURL({size:256}))
+        .setFooter({text:"Application #"+id+" • Nexly Recruitment"}).setTimestamp();
+      const row=new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("application:review:accepted:"+id).setLabel("Accept").setEmoji("✅").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("application:review:rejected:"+id).setLabel("Deny").setEmoji("✖️").setStyle(ButtonStyle.Danger)
+      );
+      await channel.send({embeds:[card],components:[row]});
+      return interaction.reply({content:"Your application has been submitted successfully. Reference: #"+id,ephemeral:true});
     }
     if (!interaction.isChatInputCommand()) return;
     const name=interaction.commandName;
@@ -185,8 +239,9 @@ async function execute(interaction) {
     if (name==="giveaway") {
       const prize=interaction.options.getString("prize"), minutes=interaction.options.getInteger("minutes"), winners=interaction.options.getInteger("winners");
       const ends=Math.floor(Date.now()/1000)+minutes*60, id=await db.addGiveaway(interaction.guildId,interaction.channelId,interaction.user.id,prize,ends,winners);
-      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("giveaway:enter:"+id).setLabel("🎉 Enter giveaway").setStyle(ButtonStyle.Success));
-      await interaction.reply({embeds:[embed("🎉 Giveaway #"+id,"**Prize:** "+prize+"\\n**Hosted by:** "+interaction.user+"\\n**Winners:** "+winners+"\\n**Ends:** <t:"+ends+":R>\\n\\nPress the button to enter. One entry per member.")],components:[row]});
+      const giveaway={id,prize,host_id:interaction.user.id,winner_count:winners,ends_at:ends};
+      const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("giveaway:enter:"+id).setLabel("Enter giveaway").setEmoji("🎉").setStyle(ButtonStyle.Success));
+      await interaction.reply({embeds:[giveawayPanel(giveaway,interaction.user,0,false)],components:[row]});
       const message=await interaction.fetchReply(); await db.setGiveawayMessage(id,message.id);
       return;
     }
@@ -198,7 +253,7 @@ async function execute(interaction) {
       return interaction.editReply("Giveaway #"+id+" has been ended.");
     }
     if (name==="ping") return interaction.reply({content:"Pong! "+interaction.client.ws.ping+"ms",ephemeral:true});
-    if (name==="help") return interaction.reply({embeds:[embed("Nexly commands","**ERLC**\n/status · /players · /queue · /serverinfo · /erlc-command\n\n**Moderation**\n/warn · /warnings · /clearwarnings · /kick · /ban · /timeout · /purge · /lock · /unlock · /slowmode\n\n**Community**\n/ticket · /ticket-panel · /close · /suggest · /suggestion-panel · /verify · /verify-panel · /apply · /application-panel · /application-review\n\n**Sessions & giveaways**\n/session-panel · /session-end · /giveaway · /giveaway-end\n\n**Server setup**\n/set-welcome · /set-autorole · /set-logs · /embed\n\nUse /help any time to see this list.")],ephemeral:true});
+    if (name==="help") return interaction.reply({embeds:[embed("Nexly commands","**ERLC**\n/status · /players · /queue · /serverinfo · /erlc-command\n\n**Moderation**\n/warn · /warnings · /clearwarnings · /kick · /ban · /timeout · /purge · /lock · /unlock · /slowmode · /memberinfo\n\n**Community**\n/ticket · /ticket-panel · /close · /suggest · /suggestion-panel · /verify · /verify-panel · /apply · /application-panel · /application-review\n\n**Sessions & giveaways**\n/session-panel · /session-end · /giveaway · /giveaway-end\n\n**Server setup**\n/set-welcome · /set-autorole · /set-logs · /set-applications · /embed\n\nUse /help any time to see this list.")],ephemeral:true});
     if (name==="botinfo") return interaction.reply({embeds:[embed("Nexly","An ERLC community management bot.\nBuilt with Discord.js and MongoDB.\nVersion 1.1.0")] ,ephemeral:true});
     if (["status","players","queue","serverinfo","erlc-command"].includes(name)) {
       await interaction.deferReply({ephemeral:name==="erlc-command"});
@@ -286,6 +341,26 @@ async function execute(interaction) {
       const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("verify:self").setLabel("Verify").setStyle(ButtonStyle.Success));
       return interaction.reply({embeds:[embed("Server verification","Click below to receive the verified role and access the server.")],components:[row]});
     }
+    if (name==="memberinfo") {
+      const user=interaction.options.getUser("user");
+      const member=await interaction.guild.members.fetch(user.id).catch(()=>null);
+      if(!member) return interaction.reply({content:"That member is not in this server.",ephemeral:true});
+      const roles=member.roles.cache.filter(role=>role.id!==interaction.guild.id).map(role=>role.toString()).slice(0,15);
+      const card=new EmbedBuilder().setColor(BRAND).setAuthor({name:user.tag,iconURL:user.displayAvatarURL()})
+        .setTitle("Member information").setThumbnail(user.displayAvatarURL({size:512}))
+        .addFields(
+          {name:"Account created",value:"<t:"+Math.floor(user.createdTimestamp/1000)+":R>",inline:true},
+          {name:"Joined server",value:member.joinedTimestamp?"<t:"+Math.floor(member.joinedTimestamp/1000)+":R>":"Unknown",inline:true},
+          {name:"Highest role",value:member.roles.highest.toString(),inline:true},
+          {name:"Roles",value:roles.length?roles.join(", "):"No additional roles"}
+        ).setFooter({text:"User ID: "+user.id}).setTimestamp();
+      return interaction.reply({embeds:[card],ephemeral:true});
+    }
+    if (name==="set-applications") {
+      const channel=interaction.options.getChannel("channel");
+      await db.setSetting(interaction.guildId,"application_channel",channel.id);
+      return interaction.reply({content:"Staff applications will now be sent to "+channel+".",ephemeral:true});
+    }
     if (name==="set-welcome"||name==="set-autorole"||name==="set-logs") {
       const key=name==="set-welcome"?"welcome_channel":name==="set-autorole"?"auto_role":"log_channel";
       const value=name==="set-autorole"?interaction.options.getRole("role").id:interaction.options.getChannel("channel").id;
@@ -309,7 +384,7 @@ async function execute(interaction) {
     if (name==="application-review") {
       if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) return interaction.reply({content:"You need Manage Server permission.",ephemeral:true});
       const id=interaction.options.getInteger("id"), decision=interaction.options.getString("decision");
-      const app=await db.reviewApplication(id,decision,interaction.user.id);
+      const app=await db.reviewApplication(id,interaction.guildId,decision,interaction.user.id);
       if (!app) return interaction.reply({content:"Application not found or already reviewed.",ephemeral:true});
       const applicant=await interaction.client.users.fetch(app.user_id).catch(()=>null);
       if (applicant) await applicant.send("Your staff application in "+interaction.guild.name+" has been "+decision+".").catch(()=>{});
