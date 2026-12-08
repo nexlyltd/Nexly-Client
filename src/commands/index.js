@@ -101,7 +101,7 @@ async function finishGiveaway(client,giveaway) {
   }
   return true;
 }
-async async function processExpiredGiveaways(client) {
+async function processExpiredGiveaways(client) {
   for(const giveaway of await db.getExpiredGiveaways(Math.floor(Date.now()/1000))) await finishGiveaway(client,giveaway);
 }
 async function execute(interaction) {
